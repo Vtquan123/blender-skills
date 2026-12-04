@@ -16,11 +16,13 @@ args:
                                    watertight, thresholds, budget, budget_tol, evaluated,
                                    min_faces_valence). Measured on the raw mesh by default
                                    (evaluated: false), like the other G2 counts. For G2 this adds
-                                   zero_area_faces / inconsistent_normal_edges / nonmanifold_verts
-                                   (max 0 by default), small_holes_per_1k / valence_irregular_pct /
-                                   quad_angle_outlier_pct (checked only when *_max thresholds are
-                                   given), open_boundary (watertight) and topology_budget (FAIL when
-                                   over the exact budget); other topology WARN/FAIL go to notes
+                                   zero_area_faces / inconsistent_normal_edges / nonmanifold_verts /
+                                   loose_elements (max 0 by default), valence_irregular_pct /
+                                   quad_angle_outlier_pct (checked when *_max is given and the grade
+                                   is not N/A), small_holes_per_1k (same, and only when watertight),
+                                   open_boundary (watertight) and topology_budget (FAIL when over the
+                                   exact budget); other topology WARN/FAIL go to notes. Bad topology
+                                   args do not abort the call: the gate fails with topology_args
 
 A threshold left null is not invented: the metric is recorded and the gate becomes
 needs_review instead of pass. Empty baked maps always fail G3.
@@ -56,7 +58,8 @@ C = _load_common()
 
 
 def _load_topology():
-    here = os.path.dirname(os.path.abspath(globals().get("__file__", "")) or ".")
+    f = globals().get("__file__")
+    here = os.path.dirname(os.path.abspath(f)) if f else os.getcwd()
     path = os.path.join(here, "topology_metrics.py")
     if os.path.exists(path):
         spec = importlib.util.spec_from_file_location("u3d_topology_metrics", path)
@@ -174,7 +177,7 @@ def run(args: dict) -> dict:
                 thresholds=topo_args.get("thresholds"),
                 min_faces_valence=int(topo_args.get("min_faces_valence", 50)))
         except (ImportError, ValueError, TypeError) as exc:
-            return C.result_error(f"topology: {exc}")
+            out["topology"] = {"error": str(exc)}
     if args.get("project_dir"):
         out["written"] = C.write_json(os.path.join(args["project_dir"], "reports", f"metrics-{tgt.name}.json"), out)
     if args.get("gate"):
@@ -210,18 +213,30 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
         if not m["transforms_applied"]:
             fails.append("transforms_applied")
         topo = out.get("topology")
-        if topo:
+        if topo and "error" in topo:
+            fails.append("topology_args")
+            notes.append(f"topology not measured: {topo['error']}")
+        elif topo:
             tm, tg = topo["metrics"], topo["grades"]
-            hard = ("zero_area_faces", "inconsistent_normal_edges", "nonmanifold_verts")
+            hard = ("zero_area_faces", "inconsistent_normal_edges", "nonmanifold_verts", "loose_elements")
             soft = ("small_holes_per_1k", "valence_irregular_pct", "quad_angle_outlier_pct")
             for k in hard + soft:
                 m[k] = tm[k]
             th = {**{k + "_max": 0 for k in hard}, **th}
             for k in hard:
                 _check(m, th, k, k + "_max", fails, unset)
+            watertight = "open_boundary" in tg
+            gated_soft = set()
             for k in soft:
-                if th.get(k + "_max") is not None:
+                if th.get(k + "_max") is None:
+                    continue
+                if tg.get(k) == "N/A":
+                    notes.append(f"{k} not graded (N/A): {k}_max skipped")
+                elif k == "small_holes_per_1k" and not watertight:
+                    notes.append("small_holes_per_1k_max skipped: topology.watertight is false")
+                else:
                     _check(m, th, k, k + "_max", fails, unset)
+                    gated_soft.add(k)
             if tg.get("open_boundary") == "FAIL":
                 fails.append("open_boundary")
             if "budget" in topo:
@@ -230,7 +245,7 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
                     fails.append("topology_budget")
                 elif topo["budget"]["grade"] == "WARN":
                     notes.append("topology budget: under the exact target by more than the tolerance")
-            gated = set(hard) | {"open_boundary", "budget"} | {k for k in soft if th.get(k + "_max") is not None}
+            gated = set(hard) | {"open_boundary", "budget"} | gated_soft | {k for k in soft if tg.get(k) == "N/A"}
             other = sorted(k for k, g in tg.items() if g in ("WARN", "FAIL") and k not in gated)
             if other:
                 notes.append("topology grades outside G2 thresholds: "

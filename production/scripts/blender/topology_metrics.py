@@ -5,9 +5,10 @@ pack's additions are marked [ext]. Geometry can match the source while topology 
 topology gets its own numbers. Guide: `.claude/skills/references/topology-metrics.md`.
 
     nonmanifold_edge_pct   edges incident to MORE than two faces, % of all edges (paper NM%)
-    nonmanifold_verts      [ext] vertices whose faces do not form one fan (bow-ties, holes or
-                           shells touching at a point): bmesh BMVert.is_manifold, wire/loose excluded
-    zero_area_faces        paper ZF: area < 1e-12 after scaling the mesh to [-1, 1]^3; [ext] also
+    nonmanifold_verts      [ext] vertices whose faces form more than one fan (bow-ties, holes or
+                           shells touching at a point); wire edges are ignored here (see loose)
+    zero_area_faces        paper ZF: area < 1e-12 on the normalized mesh (longest bbox side scaled
+                           to 2; the paper evaluates normalized meshes, A.1); [ext] also
                            slivers with area <= 1e-6 * longest_edge^2 (off-axis near-collinear faces
                            that float noise keeps just above zero)
     inconsistent_normal_edges [ext] manifold edges whose two faces wind the same way
@@ -21,19 +22,22 @@ topology gets its own numbers. Guide: `.claude/skills/references/topology-metric
 
 args:
     object       (str, required)  mesh object
-    budget       (dict, optional) exactly one of {"tris": N} | {"verts": N} | {"faces": N}
-    budget_tol   (float, 0.05)    allowed relative error (paper S5%: within 5 %); over -> FAIL, under -> WARN
+    budget       (dict, optional) exactly one of {"tris": N} | {"verts": N} | {"faces": N}, N a positive
+                                  integer; "verts" counts vertices used by faces, like the paper's V_out
+    budget_tol   (float, 0.05)    allowed relative error (paper S5%, Sec. A.4: within 5 %);
+                                  [ext] over -> FAIL, under -> WARN (the paper's metric is symmetric)
     watertight   (bool, False)    closed / 3D-print assets: open boundary and small holes FAIL;
                                   otherwise small holes are at most WARN (leaf cards, open pipes)
     evaluated    (bool, True)     measure with modifiers applied (False: the raw cage)
     min_faces_valence (int, 50)   below this many faces valence is reported but graded N/A
                                   (a 6-face cube has no regular vertex and is still a good asset)
-    thresholds   (dict, optional) {metric: [warn_above, fail_above]} or {metric: fail_above}
+    thresholds   (dict, optional) {metric: [warn_above, fail_above]} (warn <= fail) or {metric: fail_above}
     project_dir  (str, optional)  write reports/topology-<object>.json
 
 returns: counts, valence_target, valence_histogram, metrics, grades, budget (when given), notes, overall.
-WARN/FAIL numbers are this pack's defaults, calibrated against the paper's Tab. 1 (Kiln val. irr.
-11.3 %, baselines 19.7–80.4 %): tune them per project.
+WARN/FAIL numbers are this pack's defaults. The valence gate is calibrated on triangle meshes against
+the paper's Tab. 1 (Kiln val. irr. 11.3 %, baselines 19.7–80.4 %); the quad target reuses it
+uncalibrated. Tune them per project.
 
 Also importable: `measure(obj, ...)` is used by mesh_metrics.py (`topology: true`, gate G2).
 """
@@ -49,7 +53,8 @@ import bpy
 
 
 def _load_common():
-    here = os.path.dirname(os.path.abspath(globals().get("__file__", "")) or ".")
+    f = globals().get("__file__")
+    here = os.path.dirname(os.path.abspath(f)) if f else os.getcwd()
     path = os.path.join(here, "u3d_common.py")
     if os.path.exists(path):
         spec = importlib.util.spec_from_file_location("u3d_common", path)
@@ -127,6 +132,8 @@ def _thresholds(user) -> dict:
             th[k] = (float(v), float(v))
         else:
             w, f = v
+            if float(w) > float(f):
+                raise ValueError(f"threshold '{k}': warn_above {w} is greater than fail_above {f}")
             th[k] = (float(w), float(f))
     return th
 
@@ -135,18 +142,35 @@ def _bmesh_for(obj, evaluated, notes):
     if obj.mode == "EDIT":
         obj.update_from_editmode()
     bm = bmesh.new()
-    in_layer = obj.name in bpy.context.view_layer.objects
-    if evaluated and not in_layer:
-        notes.append("object is not in the active view layer: measured the raw mesh, modifiers ignored")
-    if evaluated and in_layer:
-        dg = bpy.context.evaluated_depsgraph_get()
+    if evaluated:
+        dg = bpy.context.evaluated_depsgraph_get()   # also evaluates objects linked in this script
         eo = obj.evaluated_get(dg)
-        me = eo.to_mesh()
-        bm.from_mesh(me)
-        eo.to_mesh_clear()
-    else:
-        bm.from_mesh(obj.data)
+        if eo.as_pointer() != obj.as_pointer():
+            me = eo.to_mesh()
+            bm.from_mesh(me)
+            eo.to_mesh_clear()
+            return bm
+        notes.append("object is not evaluated in the active view layer (other scene, excluded or "
+                     "hidden collection): measured the raw mesh, modifiers ignored")
+    bm.from_mesh(obj.data)
     return bm
+
+
+def _nonmanifold_vert(v) -> bool:
+    """Faces around v form more than one fan (connected through edges at v that faces share)."""
+    faces = list(v.link_faces)
+    if len(faces) < 2:
+        return False
+    seen, stack = {faces[0]}, [faces[0]]
+    while stack:
+        f = stack.pop()
+        for e in f.edges:
+            if v in e.verts:
+                for g in e.link_faces:
+                    if g not in seen:
+                        seen.add(g)
+                        stack.append(g)
+    return len(seen) != len(faces)
 
 
 def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=True,
@@ -166,7 +190,8 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
     boundary_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
     wire_edges = sum(1 for e in bm.edges if not e.link_faces)
     loose_verts = sum(1 for v in bm.verts if not v.link_edges)
-    nm_verts = sum(1 for v in bm.verts if v.link_faces and not v.is_manifold)
+    nm_verts = sum(1 for v in bm.verts if _nonmanifold_vert(v))
+    face_verts = sum(1 for v in bm.verts if v.link_faces)
     inconsistent = sum(1 for e in bm.edges if len(e.link_faces) == 2 and not e.is_contiguous)
 
     # Zero-area: paper criterion on the mesh scaled to [-1, 1]^3, plus relative slivers.
@@ -246,7 +271,7 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
     }
 
     if budget:
-        actual = {"tris": tris, "verts": nv, "faces": nf}[budget_unit]
+        actual = {"tris": tris, "verts": face_verts, "faces": nf}[budget_unit]
         err = (actual - budget) / budget
         report["budget"] = {
             "unit": budget_unit, "target": budget, "actual": actual,
@@ -265,16 +290,24 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
 
 def parse_budget(budget):
     """{"tris": N} -> ("tris", N). Raises ValueError on several units or a non-positive count."""
-    if not budget:
+    if budget is None or budget == {}:
         return None, None
+    if not isinstance(budget, dict):
+        raise ValueError('budget must be a dict like {"tris": 3000}')
     units = [u for u in ("tris", "verts", "faces") if budget.get(u) is not None]
     extra = set(budget) - {"tris", "verts", "faces"}
     if len(units) != 1 or extra:
         raise ValueError('budget takes exactly one of "tris", "verts", "faces"')
-    n = int(budget[units[0]])
-    if n <= 0:
-        raise ValueError("budget must be a positive count")
-    return units[0], n
+    raw = budget[units[0]]
+    if isinstance(raw, bool):
+        raise ValueError("budget count must be a positive integer")
+    try:
+        n = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError("budget count must be a positive integer") from None
+    if n <= 0 or n != int(n):
+        raise ValueError("budget count must be a positive integer")
+    return units[0], int(n)
 
 
 def run(args: dict) -> dict:

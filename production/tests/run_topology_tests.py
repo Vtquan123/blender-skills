@@ -29,7 +29,7 @@ def run(args: dict) -> dict:
     sc = bpy.data.scenes.new("_topology_tests")
     if win:
         win.scene = sc
-    results, failed = {}, []
+    results, failed, skipped = {}, [], []
 
     def check(name, cond, detail):
         results[name] = {"ok": bool(cond), "detail": detail}
@@ -69,8 +69,10 @@ def run(args: dict) -> dict:
     def center_region(ob, r=1.6):
         return [v.index for v in ob.data.vertices if abs(v.co.x) < r and abs(v.co.y) < r]
 
-    def edit_mode(ob, on):
+    def edit_mode(ob, on, name=None):
         if not win:
+            if name:
+                skipped.append(name)
             return False
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.mode_set(mode="EDIT" if on else "OBJECT")
@@ -81,6 +83,8 @@ def run(args: dict) -> dict:
         clean = make("T_Clean", cube(3))
         r = topo({"object": clean.name, "budget": {"faces": 96}, "watertight": True})
         check("clean_cube_pass", r["ok"] and r["overall"] == "PASS", r.get("grades"))
+        check("valence_tolerates_one_off", r["metrics"]["valence_irregular_pct"] == 0.0,
+              r["valence_histogram"])
         r = topo({"object": clean.name, "budget": {"faces": 80}})
         check("budget_over_fails", r["budget"]["grade"] == "FAIL", r["budget"])
         r = topo({"object": clean.name, "budget": {"faces": 200}})
@@ -167,8 +171,59 @@ def run(args: dict) -> dict:
         r = topo({"object": make("T_Fin", fin).name})
         check("nonmanifold_edge_caught", r["grades"]["nonmanifold_edge_pct"] == "FAIL", r["metrics"])
 
+        def two_holes(bm):
+            cube(9)(bm)
+            top = [f for f in bm.faces if f.normal.z > 0.9]
+            cen = {(round(f.calc_center_median().x, 3), round(f.calc_center_median().y, 3)): f for f in top}
+            xs = sorted({k[0] for k in cen})
+            bmesh.ops.delete(bm, geom=[cen[(xs[4], xs[4])], cen[(xs[5], xs[5])]], context="FACES_ONLY")
+        r = topo({"object": make("T_TwoHoles", two_holes).name, "watertight": True})
+        check("holes_sharing_vertex_not_small_loop", r["counts"]["small_loops"] == 0
+              and r["metrics"]["nonmanifold_verts"] == 1, r["counts"])
+
+        def micro(bm):
+            cube(3)(bm)
+            vs = [bm.verts.new(p) for p in ((0.01, 0.01, 0.01), (0.01 + 1e-7, 0.01, 0.01),
+                                            (0.01, 0.01 + 1e-7, 0.01))]
+            bm.faces.new(vs)
+        r = topo({"object": make("T_Micro", micro).name})
+        check("micro_face_paper_rule", r["metrics"]["zero_area_faces"] == 1, r["metrics"])
+
+        def wire_tail(bm):
+            cube(3)(bm)
+            bm.verts.ensure_lookup_table()
+            bm.edges.new((bm.verts[0], bm.verts.new((5, 5, 5))))
+        r = topo({"object": make("T_WireTail", wire_tail).name})
+        check("wire_tail_is_loose_not_nm_vert", r["metrics"]["nonmanifold_verts"] == 0
+              and r["metrics"]["loose_elements"] == 1, r["metrics"])
+        r = topo({"object": "T_WireTail", "budget": {"verts": 98}, "budget_tol": 0})
+        check("verts_budget_counts_face_verts", r["budget"]["grade"] == "PASS", r["budget"])
+
+        sub = make("T_SubsurfNew", cube(0))
+        sub.modifiers.new("Subsurf", "SUBSURF").levels = 1
+        r = topo({"object": sub.name})
+        check("new_object_evaluated", r["counts"]["faces"] == 24
+              and not any("view layer" in n for n in r["notes"]), {"counts": r["counts"], "notes": r["notes"]})
+        hidden = bpy.data.collections.new("_T_hidden")
+        sc.collection.children.link(hidden)
+        hid = make("T_Hidden", cube(0))
+        sc.collection.objects.unlink(hid)
+        hidden.objects.link(hid)
+        hid.modifiers.new("Subsurf", "SUBSURF").levels = 1
+        hidden.hide_viewport = True
+        r = topo({"object": hid.name})
+        check("hidden_collection_noted", r["counts"]["faces"] == 6
+              and any("view layer" in n for n in r["notes"]), r["notes"])
+
+        for name, budget in (("budget_scalar_error", 5000), ("budget_float_error", {"tris": 1.9}),
+                             ("budget_bool_error", {"tris": True}), ("budget_zero_error", {"tris": 0})):
+            r = topo({"object": clean.name, "budget": budget})
+            check(name, not r["ok"], r.get("error"))
+        r = topo({"object": clean.name, "thresholds": {"valence_irregular_pct": [30, 15]}})
+        check("threshold_warn_above_fail_error", not r["ok"], r.get("error"))
+
         em = make("T_EditMeasure", cube(1))
-        if edit_mode(em, True):
+        if edit_mode(em, True, "edit_mode_not_stale"):
             ebm = bmesh.from_edit_mesh(em.data)
             ebm.faces.ensure_lookup_table()
             bmesh.ops.delete(ebm, geom=[ebm.faces[0]], context="FACES_ONLY")
@@ -197,6 +252,25 @@ def run(args: dict) -> dict:
                      "thresholds": {"triangles_max": 10000}})
         check("g2_topology_same_mesh_as_g2", r["topology"]["counts"]["tris"] == r["geometry"]["triangles"],
               {"topology_tris": r["topology"]["counts"]["tris"], "g2_tris": r["geometry"]["triangles"]})
+        r = metrics({"target": "T_Bowtie", "gate": "G2", "topology": {"watertight": True},
+                     "thresholds": {"triangles_max": 10000}})
+        check("g2_nonmanifold_verts_gated", "nonmanifold_verts" in r["gate"]["failing"], r["gate"]["failing"])
+        r = metrics({"target": "T_WireTail", "gate": "G2", "topology": True,
+                     "thresholds": {"triangles_max": 10000}})
+        check("g2_loose_gated", "loose_elements" in r["gate"]["failing"], r["gate"]["failing"])
+        r = metrics({"target": "T_TriCube", "gate": "G2", "topology": {"watertight": True},
+                     "thresholds": {"triangles_max": 10000, "valence_irregular_pct_max": 30}})
+        check("g2_valence_na_not_failed", "valence_irregular_pct" not in r["gate"]["failing"], r["gate"])
+        r = metrics({"target": "T_Leaf", "gate": "G2", "topology": True,
+                     "thresholds": {"triangles_max": 10000, "small_holes_per_1k_max": 0}})
+        check("g2_small_holes_open_not_failed", "small_holes_per_1k" not in r["gate"]["failing"], r["gate"])
+        r = metrics({"target": "T_Broken", "gate": "G2", "topology": {"watertight": True},
+                     "thresholds": {"triangles_max": 10000, "small_holes_per_1k_max": 0}})
+        check("g2_small_holes_watertight_failed", "small_holes_per_1k" in r["gate"]["failing"], r["gate"]["failing"])
+        r = metrics({"target": clean.name, "gate": "G2", "topology": {"budget": 5000},
+                     "thresholds": {"triangles_max": 10000}})
+        check("g2_bad_topology_args_not_fatal", r["ok"] and "geometry" in r
+              and "topology_args" in r["gate"]["failing"], r.get("gate"))
 
         # ---------------- local_edit_guard ----------------
         gob = make("T_Grid", grid(10))
@@ -247,9 +321,14 @@ def run(args: dict) -> dict:
         r = guard({"object": gob.name, "mode": "verify"})
         check("flip_back_passes", r["result"] == "PASS", r)
 
-        edit_bm(gob, lambda bm: bm.faces.new(list(far_face(bm).verts)[:3]))
+        def corner_tri(bm):
+            c = min(bm.verts, key=lambda v: (v.co.x, v.co.y))
+            nb = [e.other_vert(c) for e in c.link_edges]
+            bm.faces.new((c, nb[0], nb[1]))
+        edit_bm(gob, corner_tri)
         r = guard({"object": gob.name, "mode": "verify"})
-        check("added_protected_face_fails", r["result"] == "FAIL" and r["protected_faces_added"] >= 1, r)
+        check("added_protected_face_fails", r["result"] == "FAIL" and r["protected_faces_added"] == 1
+              and r["new_nonmanifold_edges"] == 0 and r["new_nonmanifold_verts"] == 0, r)
 
         gob2 = make("T_Grid2", grid(10))
         region2 = center_region(gob2)
@@ -295,7 +374,7 @@ def run(args: dict) -> dict:
         check("preexisting_nonmanifold_no_edit_pass", r["result"] == "PASS", r)
 
         eg = make("T_EditGrid", grid(10))
-        if edit_mode(eg, True):
+        if edit_mode(eg, True, "edit_mode_snapshot"):
             ebm = bmesh.from_edit_mesh(eg.data)
             for v in ebm.verts:
                 v.select = abs(v.co.x) < 1.6 and abs(v.co.y) < 1.6
@@ -325,8 +404,160 @@ def run(args: dict) -> dict:
         t1 = time.time()
         r = guard({"object": big.name, "mode": "verify"})
         t2 = time.time()
-        check("large_mesh_fast", s["ok"] and r["result"] == "PASS" and t1 - t0 < 10 and t2 - t1 < 10,
+        check("large_mesh_fast", s["ok"] and r["result"] == "PASS" and t1 - t0 < 2 and t2 - t1 < 3,
               {"verts": len(big.data.vertices), "snapshot_s": round(t1 - t0, 2), "verify_s": round(t2 - t1, 2)})
+
+        def fresh(name, n=10, r_=1.6, rings=1):
+            ob = make(name, grid(n))
+            group(ob, "EDIT_REGION", center_region(ob, r_))
+            guard({"object": ob.name, "mode": "snapshot", "band_rings": rings})
+            return ob
+
+        def interior_prot_edges(bm, reg):
+            return [e for e in bm.edges if not e.is_boundary
+                    and all(v.index not in reg and abs(v.co.x) > 3 for v in e.verts)][:6]
+
+        def far_tri_grid(bm):
+            grid(10)(bm)
+            far = [f for f in bm.faces if all(2.5 < abs(v.co.x) < 4.9 and abs(v.co.y) < 4.9 for v in f.verts)][:4]
+            bmesh.ops.triangulate(bm, faces=far)
+        hole = make("T_HoleRefill", far_tri_grid)
+        reg_h = set(center_region(hole))
+        gone = []
+
+        def punch(bm):
+            t = next(f for f in bm.faces if len(f.verts) == 3)
+            gone.extend(v.co.copy() for v in t.verts)
+            bmesh.ops.delete(bm, geom=[t], context="FACES_ONLY")
+        edit_bm(hole, punch)
+        group(hole, "EDIT_REGION", reg_h)
+        guard({"object": hole.name, "mode": "snapshot"})
+
+        def refill_hole(bm):
+            bm.faces.new([next(v for v in bm.verts if (v.co - c).length < 1e-6) for c in gone])
+        edit_bm(hole, refill_hole)
+        r = guard({"object": hole.name, "mode": "verify"})
+        check("refilled_protected_hole_fails", r["result"] == "FAIL"
+              and r["protected_faces_added"] == 1 and r["protected_edges_changed"] == 0, r)
+
+        cwire = fresh("T_WireProt")
+        reg_w = set(center_region(cwire))
+
+        def wire_between(bm):
+            far = sorted((v for v in bm.verts if v.index not in reg_w and abs(v.co.x) > 3),
+                         key=lambda v: (v.co.x, v.co.y))
+            bm.edges.new((far[0], far[-1]))
+        edit_bm(cwire, wire_between)
+        r = guard({"object": cwire.name, "mode": "verify"})
+        check("new_edge_between_protected_fails", r["result"] == "FAIL" and r["protected_edges_changed"] == 1
+              and r["protected_faces_added"] == 0 and r["faces_attached_inside_protected"] == 0, r)
+
+        cic = fresh("T_DupInterface")
+        reg_i = set(center_region(cic))
+
+        swapped = []
+
+        def swap_region_face_for_duplicate(bm):
+            def kept(f):
+                return all(v.index not in reg_i for v in f.verts)
+            e = next(e for e in bm.edges if len(e.link_faces) == 2
+                     and sum(kept(f) for f in e.link_faces) == 1)
+            keep = next(f for f in e.link_faces if kept(f))
+            swapped.append(sorted([[round(c, 5) for c in v.co] for v in e.verts]))
+            other = next(f for f in e.link_faces if not kept(f))
+            bmesh.ops.delete(bm, geom=[other], context="FACES_ONLY")
+            bm.faces.new([bm.verts.new(v.co) for v in keep.verts])
+        edit_bm(cic, swap_region_face_for_duplicate)
+        r = guard({"object": cic.name, "mode": "verify"})
+        check("duplicate_preserved_face_opens_interface", r["result"] == "FAIL"
+              and swapped[0] in [sorted(list(map(list, e))) for e in r["examples"]["open_interface_edges"]],
+              {"swapped": swapped, "open": r["examples"]["open_interface_edges"]})
+
+        cs = fresh("T_Split")
+        reg = set(center_region(cs))
+        edit_bm(cs, lambda bm: bmesh.ops.split_edges(bm, edges=interior_prot_edges(bm, reg)))
+        r = guard({"object": cs.name, "mode": "verify"})
+        check("split_protected_edges_fails", r["result"] == "FAIL", r)
+
+        cw = make("T_Weld", grid(10))
+        reg = set(center_region(cw))
+        edit_bm(cw, lambda bm: bmesh.ops.split_edges(bm, edges=interior_prot_edges(bm, reg)))
+        group(cw, "EDIT_REGION", center_region(cw))
+        guard({"object": cw.name, "mode": "snapshot"})
+        edit_bm(cw, lambda bm: bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6))
+        r = guard({"object": cw.name, "mode": "verify"})
+        check("weld_protected_doubles_fails", r["result"] == "FAIL" and r["protected_verts_moved_or_missing"] > 0, r)
+
+        ce = fresh("T_Extrude")
+
+        def extrude_border(bm):
+            e = next(e for e in bm.edges if e.is_boundary and all(abs(v.co.x) > 4.9 for v in e.verts))
+            geom = bmesh.ops.extrude_edge_only(bm, edges=[e])["geom"]
+            for v in geom:
+                if isinstance(v, bmesh.types.BMVert):
+                    v.co.z += 0.5
+        edit_bm(ce, extrude_border)
+        r = guard({"object": ce.name, "mode": "verify"})
+        check("extrude_protected_border_fails", r["result"] == "FAIL" and r["faces_attached_inside_protected"] >= 1, r)
+
+        cb = fresh("T_BowtieSeam")
+        reg = set(center_region(cb))
+
+        def bowtie_at_seam(bm):
+            sv = next(v for v in bm.verts if v.index not in reg
+                      and any(e.other_vert(v).index in reg for e in v.link_edges))
+            a = bm.verts.new(sv.co + type(sv.co)((0, 0, 1)))
+            b = bm.verts.new(sv.co + type(sv.co)((0.3, 0, 1)))
+            bm.faces.new((sv, a, b))
+        edit_bm(cb, bowtie_at_seam)
+        r = guard({"object": cb.name, "mode": "verify"})
+        check("bowtie_on_seam_vertex_fails", r["result"] == "FAIL" and r["new_nonmanifold_verts"] >= 1, r)
+
+        cd = make("T_DupFace", grid(10))
+        reg_d = set(center_region(cd))
+        group(cd, "EDIT_REGION", reg_d)
+        guard({"object": cd.name, "mode": "snapshot"})
+
+        def dup_face(bm):
+            f = next(f for f in bm.faces if all(v.index not in reg_d and abs(v.co.x) > 3 for v in f.verts))
+            nv = [bm.verts.new(v.co) for v in f.verts]
+            bm.faces.new(nv)
+        edit_bm(cd, dup_face)
+        r = guard({"object": cd.name, "mode": "verify"})
+        check("duplicated_protected_face_fails", r["result"] == "FAIL" and r["protected_faces_changed"] >= 1, r)
+        guard({"object": cd.name, "mode": "snapshot"})
+        r = guard({"object": cd.name, "mode": "verify"})
+        check("preexisting_duplicate_face_passes", r["result"] == "PASS", r)
+
+        cr = fresh("T_RenameA")
+        cr.name = "T_RenameB"
+        r = guard({"object": cr.name, "mode": "verify"})
+        c2 = guard({"object": cr.name, "mode": "cleanup"})
+        check("rename_keeps_snapshot", r["ok"] and r["result"] == "PASS" and c2["ok"]
+              and not any(t.name.startswith("EDIT_GUARD_T_Rename") for t in bpy.data.texts), r)
+
+        b2 = make("T_Band2", grid(10))
+        reg5 = center_region(b2, 2.8)
+        group(b2, "EDIT_REGION", reg5)
+        s2 = guard({"object": b2.name, "mode": "snapshot", "band_rings": 2})
+        check("band_rings_two", s2["ok"] and len(reg5) == 25 and s2["band_size"] == 24, s2)
+
+        ste = make("T_StaleEdit", grid(10))
+        if edit_mode(ste, True, "edit_mode_regroup_no_stale"):
+            ebm = bmesh.from_edit_mesh(ste.data)
+            for v in ebm.verts:
+                v.select = v.co.x < -1 and abs(v.co.y) < 1.6
+            bmesh.update_edit_mesh(ste.data)
+            guard({"object": ste.name, "mode": "snapshot"})
+            for v in ebm.verts:
+                v.select = v.co.x > 1 and abs(v.co.y) < 1.6
+            bmesh.update_edit_mesh(ste.data)
+            guard({"object": ste.name, "mode": "snapshot"})
+            edit_mode(ste, False)
+            band_now = members(ste, "EDIT_BAND")
+            check("edit_mode_regroup_no_stale",
+                  band_now and all(ste.data.vertices[i].co.x > 0 for i in band_now),
+                  sorted(round(ste.data.vertices[i].co.x, 2) for i in band_now))
 
         r = guard({"object": gob.name, "mode": "cleanup"})
         check("cleanup", r["ok"] and "EDIT_BAND" not in gob.vertex_groups
@@ -342,8 +573,11 @@ def run(args: dict) -> dict:
             bpy.data.objects.remove(ob)
             if me and me.users == 0:
                 bpy.data.meshes.remove(me)
+        for col in list(sc.collection.children):
+            bpy.data.collections.remove(col)
         if win:
             win.scene = prev
         bpy.data.scenes.remove(sc)
 
-    return {"passed": len(results) - len(failed), "failed": failed, "results": results}
+    return {"passed": len(results) - len(failed), "failed": failed, "skipped": skipped,
+            "results": results}

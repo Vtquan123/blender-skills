@@ -19,32 +19,32 @@ print(topo({"object": "SM_Asset", "watertight": False,
 | Arg | Default | Meaning |
 |-----|---------|---------|
 | `object` | — | Mesh object (Object or Edit Mode) |
-| `budget` | none | Exactly one of `{"tris": N}` / `{"verts": N}` / `{"faces": N}`: **only when the brief or spec gives an exact target count** |
+| `budget` | none | Exactly one of `{"tris": N}` / `{"verts": N}` / `{"faces": N}`, N a positive integer: **only when the brief or spec gives an exact target count**. `verts` counts vertices used by faces, like the paper's V_out |
 | `budget_tol` | 0.05 | Allowed relative error on that target |
 | `watertight` | false | Closed / 3D-print assets: open boundary and small holes FAIL. Otherwise small holes are at most WARN (leaf cards, open pipes, planes) |
-| `evaluated` | true | Measure with modifiers applied; `false` = raw cage. An object outside the view layer is measured raw, with a note |
+| `evaluated` | true | Measure with modifiers applied; `false` = raw cage. Objects created earlier in the same script are evaluated too; an object the view layer does not evaluate (other scene, excluded or hidden collection) is measured raw, with a note |
 | `min_faces_valence` | 50 | Below this face count valence is reported but graded N/A: a 6-face cube has no regular vertex and is still a good low-poly asset |
-| `thresholds` | defaults below | `{metric: [warn_above, fail_above]}` or `{metric: fail_above}`; unknown keys are an error |
+| `thresholds` | defaults below | `{metric: [warn_above, fail_above]}` (warn ≤ fail) or `{metric: fail_above}`; unknown keys are an error |
 | `project_dir` | none | Write `reports/topology-<object>.json` |
 
-In Production Mode, pass `topology: true` (or the same args as a dict) to `mesh_metrics.py` with `gate: G2`. There it measures the raw mesh by default (`evaluated: false`), like the other G2 counts: see `../qa-review/references/production-gates.md`.
+In Production Mode, pass `topology: true` (or the same args as a dict) to `mesh_metrics.py` with `gate: G2`. There it measures the raw mesh by default (`evaluated: false`), like the other G2 counts. G2 gates non-manifold vertices, zero-area faces, inconsistent normals and loose elements (max 0), open boundary and an exceeded exact budget. It also gates valence, quad angles and small holes when you set their `*_max`, except where the grade is N/A, or for small holes when `watertight` is false. Other topology grades go to the gate's notes; qa-review still grades them. Bad topology args fail the gate as `topology_args` without losing the other results. See `../qa-review/references/production-gates.md`.
 
 ## Metrics, Definitions and Default Grades
 
 | Metric | Definition | WARN above | FAIL above |
 |--------|-----------|-----------|-----------|
 | `nonmanifold_edge_pct` | Paper NM%: edges with **more than two** faces, % of all edges | 0 | 0 |
-| `nonmanifold_verts` | [ext] Vertices whose faces do not form one fan: bow-ties, shells or holes touching at a point | 0 | 0 |
-| `zero_area_faces` | Paper ZF: area < 1e-12 after scaling the mesh to [-1, 1]³; [ext] also slivers with area ≤ 1e-6 × longest edge² (off-axis near-collinear faces that float noise keeps just above zero) | 0 | 0 |
+| `nonmanifold_verts` | [ext] Vertices whose faces form more than one fan: bow-ties, shells or holes touching at a point. Wire edges are ignored here (they count as loose) | 0 | 0 |
+| `zero_area_faces` | Paper ZF: area < 1e-12 on the normalized mesh (this pack scales the longest bounding-box side to 2; the paper evaluates normalized meshes, A.1, without restating the frame in A.3); [ext] also slivers with area ≤ 1e-6 × longest edge² (aspect ratio above about 5·10⁵ : 1, off-axis near-collinear faces that float noise keeps just above zero) | 0 | 0 |
 | `inconsistent_normal_edges` | [ext] Manifold edges whose two faces wind the same way | 0 | 0 |
 | `loose_elements` | [ext] Loose vertices + wire edges (edges without faces) | 0 | 0 |
 | `small_holes_per_1k` | Paper SL/1k: isolated boundary components of 3–8 vertices, every vertex on exactly two boundary edges, per 1,000 faces | 0 | 0 (watertight only) |
 | `valence_irregular_pct` | Paper Val. irr.: non-isolated vertices with \|valence − 6\| ≥ 2; [ext] quad-dominant meshes use \|valence − 4\| ≥ 2 | 15 % | 30 % |
 | `quad_angle_outlier_pct` | Paper AngOut%: quad corners outside [30°, 150°]; triangles and n-gons excluded | 2 % | 5 % |
 | `ngon_pct` | [ext] Faces with more than 4 sides | 0 % | 2 % |
-| `budget` | Relative error vs the exact target (paper S5%: within 5 %) | under by > tol | over by > tol |
+| `budget` | Relative error vs the exact target (paper S5%, Sec. A.4: within 5 %, symmetric); [ext] grading is asymmetric | under by > tol | over by > tol |
 
-The WARN/FAIL numbers are this pack's defaults. The paper's Tab. 1 helps calibrate the valence gate: Kiln scores 11.3 % (PASS), the strongest baselines 19.7–22.4 % (WARN), FastMesh 80.4 % (FAIL). Tighten valence for hero deforming meshes and loosen it for hard-surface props where poles sit at corners.
+The WARN/FAIL numbers are this pack's defaults. The valence gate is calibrated on triangle meshes against the paper's Tab. 1: Kiln scores 11.3 % (PASS), TreeMeshGPT and DeepMesh 19.7–22.4 % (WARN), FastMesh 80.4 % (FAIL). The quad target (|d − 4| ≥ 2) reuses the same numbers without calibration. Tighten valence for hero deforming meshes and loosen it for hard-surface props where poles sit at corners.
 
 Holes that share a vertex are not "small loops" under the paper's definition (their shared vertex sits on four boundary edges). They show up as `nonmanifold_verts`, so they are still caught.
 
