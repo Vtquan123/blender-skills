@@ -9,6 +9,28 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
+  FAIL grades — non-manifold %, zero-area faces, inconsistent normals, loose elements, small holes per 1k faces,
+  valence irregularity, quad corners outside 30–150°, n-gons, open boundary (`watertight`), and exact-budget
+  error (±5 % by default). Metric set adapted from Kiln (arXiv 2611.37349). `mesh_metrics.py` gains
+  `topology: true` for gate G2 (zero-area faces and inconsistent normals max 0; the rest when `*_max` is given).
+  Guide: `references/topology-metrics.md`.
+- **Local edit guard** — `production/scripts/blender/local_edit_guard.py` (`snapshot` / `verify` / `cleanup`):
+  protected region + boundary band, as in Kiln's asynchronous regional editing. Verify passes only when protected
+  vertices and faces are unchanged, every seam edge still has faces on both sides (interface completeness 100 %)
+  and there are no non-manifold edges. Guide: `references/local-edit-protocol.md`.
+- `production/tests/run_topology_tests.py` — clean / broken meshes, budget grades, G2 with topology, local edit
+  pass, moved protected vertex, torn seam, cleanup (11 checks, no assets needed).
+
+### Changed
+- `retopology`: input cleanup step before shrinkwrap (via `mesh_cleanup.py`, floaters, smoothed guide), partial
+  retopo via the local edit protocol, exact-budget check, topology metrics in validation.
+- `qa-review`: topology metrics required for every shipped mesh, grade → severity mapping, verdict lines;
+  `production-gates.md` documents G2 + `topology`.
+- `asset-optimization`: metrics in audit and before/after report, LOD re-measure.
+- `blender-modeler`: editing approved meshes via the local edit protocol.
+- `polycount-budgets.md`, `validation-checklist.md`: exact-target tolerance and topology checks.
+
 - **AutoRemesher backend** — `production/scripts/blender/autoremesh.py` runs the core of the optional
   [AutoRemesher for Blender](https://github.com/jakeblakeley/autoremesher-blender) extension (`autoremesher_core`,
   MIT) in a subprocess of Blender's Python, so a native crash cannot take Blender or the MCP session down. Blocks

@@ -4,7 +4,7 @@ description: Production QA gate for Blender assets using viewport screenshots, v
 license: MIT
 metadata:
   author: https://github.com/arjun988
-  version: "1.2.0"
+  version: "1.3.0"
   domain: blender
   role: specialist
   triggers: QA, quality assurance, review, validation, checklist, screenshot review, ship check, art review, quality gate, gate report
@@ -46,12 +46,25 @@ Use the MCP viewport screenshot (`get_screenshot_of_area_as_image`, `VIEW_3D`) w
 
 When the user reviews, prefer the review viewer over screenshots: `review_notes.py` publishes the model to a local three.js page where the user clicks and pins notes; each note comes back as Blender data (object, rest/posed point, vertex indices, skin weights, Blender frame, camera) — `references/review-notes.md`. At every visual gate (G4a, G4c, G5, delivery) the agent first checks the model in the viewer itself (surface modes, weights per joint bone, clip frames at key poses and motion-QA marks, close-ups) and records what it finds as `author: "agent"` notes, then asks the user whether to open the viewer for them (`../blender-director/references/production-mode.md` §7a).
 
+## Topology Metrics (every mesh asset)
+
+Run `production/scripts/blender/topology_metrics.py` on each mesh being shipped (in Production Mode: `mesh_metrics.py` with `gate: G2` and `topology: true`); guide `../references/topology-metrics.md`. Pass `watertight: true` for 3D-print or closed assets. Screenshots show shape; metrics show what screenshots hide (degenerate faces, mixed winding, tiny holes, budget drift).
+
+Grades → severity:
+- FAIL on non-manifold, zero-area faces, inconsistent normals, loose elements, or open boundary on a watertight asset → **Blocker**
+- Exact budget over by > 5 % → **Blocker** if far over, otherwise **Major**
+- FAIL on small holes, valence irregularity, quad angle outliers, n-gons → **Major**
+- Any WARN → **Minor**, or **Note** when the brief explains it
+
+If the asset was edited after an approval, also run `local_edit_guard.py mode: verify` (`../references/local-edit-protocol.md`). A FAIL there is a **Blocker**: approved geometry changed or the seam is open.
+
 ## Checklists (load as needed)
 
 - `../references/validation-checklist.md`
 - `../references/visual-match-checklist.md` (reference tasks)
 - `../references/naming-conventions.md`
 - `../references/polycount-budgets.md`
+- `../references/topology-metrics.md`
 
 ## Defect Severity
 
@@ -68,7 +81,9 @@ When the user reviews, prefer the review viewer over screenshots: `review_notes.
 ## QA Verdict: [Asset]
 
 **Result:** SHIP / SHIP WITH NOTES / NO-SHIP
-**Budgets:** [tris/textures] vs target
+**Budgets:** [tris/textures] vs target (error % when the target is exact)
+**Topology:** overall [PASS/WARN/FAIL]; NM% [x], zero-area [n], inconsistent normals [n], holes/1k [x], valence irregular [x%], quad angle outliers [x%]
+**Local edit guard:** [PASS/FAIL/not applicable]
 **Screenshots:** [listed]
 **Blockers:** ...
 **Majors:** ...
@@ -82,10 +97,13 @@ When the user reviews, prefer the review viewer over screenshots: `review_notes.
 - Give explicit verdict
 - Attach or capture screenshots for visual claims
 - Re-check after fixes before flipping to SHIP
+- Include topology metrics in the verdict for every shipped mesh
+- Compare metrics before and after fixes; reject a fix that makes another metric worse
 
 ### MUST NOT DO
 - Rubber-stamp without screenshots on visual tasks
 - Ignore budget overruns without approval
+- SHIP a mesh with a topology Blocker, even if it looks right in screenshots
 
 ## Reference Guide
 
@@ -94,4 +112,6 @@ When the user reviews, prefer the review viewer over screenshots: `review_notes.
 | Qa Verdict Template | `references/qa-verdict-template.md` | When needed |
 | Screenshot Angles | `references/screenshot-angles.md` | When needed |
 | Production Gates | `references/production-gates.md` | Production Mode stages |
+| Topology metrics | `../references/topology-metrics.md` | Every mesh QA |
+| Local edit protocol | `../references/local-edit-protocol.md` | Asset edited after approval |
 | Review notes (local viewer, pinned notes → exact vertices, bones, frame) | `references/review-notes.md` | The user reviews a model or clip; feedback on a spot |

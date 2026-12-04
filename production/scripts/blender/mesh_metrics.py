@@ -12,6 +12,11 @@ args:
                                    diagonal), nonmanifold_edges_max (default 0);
                                    for G3: uv_overlap_max, materials_max (budgets.materials)
     bake          (dict, optional) for G3: the result of bake_maps.py ({"paths": {...}, "empty_maps": [...]})
+    topology      (bool|dict, False) also run topology_metrics.py on the target (true, or its args:
+                                   watertight, thresholds, budget, budget_tol). For G2 this adds
+                                   zero_area_faces / inconsistent_normal_edges (max 0 by default) and
+                                   small_holes_per_1k / valence_irregular_pct / quad_angle_outlier_pct
+                                   (checked only when *_max thresholds are given)
 
 A threshold left null is not invented: the metric is recorded and the gate becomes
 needs_review instead of pass. Empty baked maps always fail G3.
@@ -44,6 +49,15 @@ def _load_common():
 
 
 C = _load_common()
+
+
+def _load_topology():
+    here = os.path.dirname(os.path.abspath(globals().get("__file__", "")) or ".")
+    spec = importlib.util.spec_from_file_location("u3d_topology_metrics",
+                                                  os.path.join(here, "topology_metrics.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _bvh_world(ob):
@@ -137,6 +151,15 @@ def run(args: dict) -> dict:
             return C.result_error(f"source mesh not found: {src_name}")
         out["silhouette"] = silhouette_deviation(tgt, src, int(args.get("samples", 4000)))
     out["uv"] = uv_overlap(tgt, int(args.get("uv_resolution", 256)))
+    if args.get("topology"):
+        topo_args = args["topology"] if isinstance(args["topology"], dict) else {}
+        budget = topo_args.get("budget") or {}
+        unit = next((u for u in ("tris", "verts", "faces") if budget.get(u)), None)
+        out["topology"] = _load_topology().measure(
+            tgt, budget=budget.get(unit) if unit else None, budget_unit=unit or "tris",
+            budget_tol=float(topo_args.get("budget_tol", 0.05)),
+            watertight=bool(topo_args.get("watertight", False)),
+            thresholds=topo_args.get("thresholds"))
     if args.get("project_dir"):
         out["written"] = C.write_json(os.path.join(args["project_dir"], "reports", f"metrics-{tgt.name}.json"), out)
     if args.get("gate"):
@@ -171,6 +194,20 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
         _check(m, th, "nonmanifold_edges", "nonmanifold_edges_max", fails, unset)
         if not m["transforms_applied"]:
             fails.append("transforms_applied")
+        topo = out.get("topology")
+        if topo:
+            tm = topo["metrics"]
+            for k in ("zero_area_faces", "inconsistent_normal_edges", "small_holes_per_1k",
+                      "valence_irregular_pct", "quad_angle_outlier_pct"):
+                m[k] = tm[k]
+            th = {"zero_area_faces_max": 0, "inconsistent_normal_edges_max": 0, **th}
+            for k in ("zero_area_faces", "inconsistent_normal_edges"):
+                _check(m, th, k, k + "_max", fails, unset)
+            for k in ("small_holes_per_1k", "valence_irregular_pct", "quad_angle_outlier_pct"):
+                if th.get(k + "_max") is not None:
+                    _check(m, th, k, k + "_max", fails, unset)
+            if topo.get("grades", {}).get("open_boundary") == "FAIL":
+                fails.append("open_boundary")
         if not sil:
             notes.append("no source given: silhouette deviation not measured")
             unset.append("silhouette_max_dev")

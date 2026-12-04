@@ -4,7 +4,7 @@ description: Production retopology for animation-ready, low-poly, quad-dominant 
 license: MIT
 metadata:
   author: https://github.com/arjun988
-  version: "1.1.0"
+  version: "1.2.0"
   domain: blender
   role: specialist
   triggers: retopo, retopology, edge loop, quad, topology, animation ready, poly reduction, remesh, QuadriFlow, joint loops
@@ -25,9 +25,19 @@ Clean, purposeful topology for deformation, UVs, and performance. Quad-dominant.
 ## Workflow
 
 ```
-High-Poly Reference → Guide Setup → Block Retopo → Loop Refinement
-    → Pole Placement → Triangle Cleanup → Validation → UV Handoff
+Input Cleanup → High-Poly Reference → Guide Setup → Block Retopo
+    → Loop Refinement → Pole Placement → Triangle Cleanup
+    → Topology Metrics → Validation → UV Handoff
 ```
+
+## Input Cleanup
+
+Retopo inherits the defects of its reference: a shrinkwrap target with floaters, holes or noise produces a retopo with the same faults (Kiln, arXiv 2611.37349, reports the same limit: output quality is bounded by the guiding surface). Clean the reference first, especially AI-generated meshes, scans and boolean results:
+
+1. Run `production/scripts/blender/mesh_cleanup.py` on a copy (weld → loose → degenerate → holes → normals); see `../blender-modeler/references/mesh-cleanup.md`. Skip weld for print models (`print: true`).
+2. Check `components` in its before/after report; delete small disconnected islands that are not part of the design (floaters).
+3. Smooth a noisy guide: duplicate the reference and add a light Smooth / Corrective Smooth (or one Subdivision level, applied) so retopo snaps to form, not to noise or old triangulation.
+4. Measure the cleaned reference with `production/scripts/blender/topology_metrics.py` and note blockers before starting.
 
 ## Retopology Methods
 
@@ -74,6 +84,12 @@ High-Poly Reference → Guide Setup → Block Retopo → Loop Refinement
 
 See `../references/polycount-budgets.md`. Retopo is where budget is enforced.
 
+When the brief gives an **exact** count, measure it with `topology_metrics.py` (`budget: {"faces": N}` for quad retopo, `{"tris": N}` for game assets): over by more than ±5 % fails, under by more than 5 % warns. Report target, actual and error together.
+
+## Partial Retopo
+
+To fix or rebuild one area (a messy shoulder, a hand, a patch from a scan), do not redo the whole mesh. Follow `../references/local-edit-protocol.md`: mark the area `EDIT_REGION`, `local_edit_guard.py mode: snapshot`, retopo the core while connecting to the existing seam vertices, blend the band, then `mode: verify` must PASS.
+
 ## Shrinkwrap Retopo Setup
 
 ```
@@ -93,12 +109,13 @@ See `../references/polycount-budgets.md`. Retopo is where budget is enforced.
 - [ ] Polycount within budget
 - [ ] Poles placed at acceptable locations
 - [ ] Mesh manifold and watertight (if required)
+- [ ] `topology_metrics.py` overall PASS (or WARN with reasons): 0 non-manifold edges, 0 zero-area faces, 0 inconsistent normals, quad corner outliers within gate
 
 ## MCP Integration
 
 1. Create retopo mesh object via MCP
 2. Apply shrinkwrap modifier via MCP
-3. Query face/edge count during retopo
+3. Query face/edge count during retopo; run `production/scripts/blender/topology_metrics.py` at block-out and at final
 4. Compare silhouette via MCP render/query
 5. Transfer to `COL_Geo_LowPoly` collection
 
@@ -110,6 +127,8 @@ See `../references/polycount-budgets.md`. Retopo is where budget is enforced.
 - Plan loops for facial expressions (characters)
 - Enforce polycount budget
 - Validate manifold before UV pass
+- Clean the reference (floaters, holes, noise) before shrinkwrapping
+- Report topology metrics before handoff
 
 ### MUST NOT DO
 - Auto-retopo without manual cleanup (hero assets)
@@ -117,6 +136,7 @@ See `../references/polycount-budgets.md`. Retopo is where budget is enforced.
 - Skip validation against reference
 - Retopo without knowing rig requirements
 - Uniform density (more density at face/hands)
+- Redo the whole mesh to fix one area; use the local edit protocol
 
 ## Reference Guide
 
@@ -125,3 +145,5 @@ See `../references/polycount-budgets.md`. Retopo is where budget is enforced.
 | Facial retopo | `references/facial-retopo.md` | Character faces |
 | Game vs cinematic | `references/game-cinematic-topo.md` | Budget decisions |
 | Automated deform retopo + joint loop rules | `../deformation-prep/references/joint-loop-rules.md` | Production Mode, existing meshes |
+| Topology metrics | `../references/topology-metrics.md` | Validation, before/after compare |
+| Local edit protocol | `../references/local-edit-protocol.md` | Partial retopo or fixing one area |
