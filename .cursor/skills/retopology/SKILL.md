@@ -109,7 +109,7 @@ To fix or rebuild one area (a messy shoulder, a hand, a patch from a scan), do n
 - [ ] Polycount within budget
 - [ ] Poles placed at acceptable locations
 - [ ] Mesh manifold and watertight (if required)
-- [ ] `topology_metrics.py` overall PASS (or WARN with reasons): 0 non-manifold edges, 0 zero-area faces, 0 inconsistent normals, quad corner outliers within gate
+- [ ] `topology_metrics.py` overall PASS (or WARN with reasons): 0 non-manifold edges and vertices, 0 zero-area faces, 0 inconsistent normals, quad corner outliers within gate
 
 ## MCP Integration
 

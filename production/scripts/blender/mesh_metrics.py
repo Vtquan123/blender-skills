@@ -13,10 +13,14 @@ args:
                                    for G3: uv_overlap_max, materials_max (budgets.materials)
     bake          (dict, optional) for G3: the result of bake_maps.py ({"paths": {...}, "empty_maps": [...]})
     topology      (bool|dict, False) also run topology_metrics.py on the target (true, or its args:
-                                   watertight, thresholds, budget, budget_tol). For G2 this adds
-                                   zero_area_faces / inconsistent_normal_edges (max 0 by default) and
-                                   small_holes_per_1k / valence_irregular_pct / quad_angle_outlier_pct
-                                   (checked only when *_max thresholds are given)
+                                   watertight, thresholds, budget, budget_tol, evaluated,
+                                   min_faces_valence). Measured on the raw mesh by default
+                                   (evaluated: false), like the other G2 counts. For G2 this adds
+                                   zero_area_faces / inconsistent_normal_edges / nonmanifold_verts
+                                   (max 0 by default), small_holes_per_1k / valence_irregular_pct /
+                                   quad_angle_outlier_pct (checked only when *_max thresholds are
+                                   given), open_boundary (watertight) and topology_budget (FAIL when
+                                   over the exact budget); other topology WARN/FAIL go to notes
 
 A threshold left null is not invented: the metric is recorded and the gate becomes
 needs_review instead of pass. Empty baked maps always fail G3.
@@ -53,11 +57,17 @@ C = _load_common()
 
 def _load_topology():
     here = os.path.dirname(os.path.abspath(globals().get("__file__", "")) or ".")
-    spec = importlib.util.spec_from_file_location("u3d_topology_metrics",
-                                                  os.path.join(here, "topology_metrics.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    path = os.path.join(here, "topology_metrics.py")
+    if os.path.exists(path):
+        spec = importlib.util.spec_from_file_location("u3d_topology_metrics", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["u3d_topology_metrics"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+    if "u3d_topology_metrics" in sys.modules:
+        return sys.modules["u3d_topology_metrics"]
+    raise ImportError("topology_metrics.py not found next to mesh_metrics.py: run mesh_metrics.py "
+                      "with runpy.run_path(<repo>/production/scripts/blender/mesh_metrics.py)")
 
 
 def _bvh_world(ob):
@@ -153,13 +163,18 @@ def run(args: dict) -> dict:
     out["uv"] = uv_overlap(tgt, int(args.get("uv_resolution", 256)))
     if args.get("topology"):
         topo_args = args["topology"] if isinstance(args["topology"], dict) else {}
-        budget = topo_args.get("budget") or {}
-        unit = next((u for u in ("tris", "verts", "faces") if budget.get(u)), None)
-        out["topology"] = _load_topology().measure(
-            tgt, budget=budget.get(unit) if unit else None, budget_unit=unit or "tris",
-            budget_tol=float(topo_args.get("budget_tol", 0.05)),
-            watertight=bool(topo_args.get("watertight", False)),
-            thresholds=topo_args.get("thresholds"))
+        try:
+            T = _load_topology()
+            unit, target = T.parse_budget(topo_args.get("budget"))
+            out["topology"] = T.measure(
+                tgt, budget=target, budget_unit=unit or "tris",
+                budget_tol=float(topo_args.get("budget_tol", 0.05)),
+                evaluated=bool(topo_args.get("evaluated", False)),
+                watertight=bool(topo_args.get("watertight", False)),
+                thresholds=topo_args.get("thresholds"),
+                min_faces_valence=int(topo_args.get("min_faces_valence", 50)))
+        except (ImportError, ValueError, TypeError) as exc:
+            return C.result_error(f"topology: {exc}")
     if args.get("project_dir"):
         out["written"] = C.write_json(os.path.join(args["project_dir"], "reports", f"metrics-{tgt.name}.json"), out)
     if args.get("gate"):
@@ -196,18 +211,30 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
             fails.append("transforms_applied")
         topo = out.get("topology")
         if topo:
-            tm = topo["metrics"]
-            for k in ("zero_area_faces", "inconsistent_normal_edges", "small_holes_per_1k",
-                      "valence_irregular_pct", "quad_angle_outlier_pct"):
+            tm, tg = topo["metrics"], topo["grades"]
+            hard = ("zero_area_faces", "inconsistent_normal_edges", "nonmanifold_verts")
+            soft = ("small_holes_per_1k", "valence_irregular_pct", "quad_angle_outlier_pct")
+            for k in hard + soft:
                 m[k] = tm[k]
-            th = {"zero_area_faces_max": 0, "inconsistent_normal_edges_max": 0, **th}
-            for k in ("zero_area_faces", "inconsistent_normal_edges"):
+            th = {**{k + "_max": 0 for k in hard}, **th}
+            for k in hard:
                 _check(m, th, k, k + "_max", fails, unset)
-            for k in ("small_holes_per_1k", "valence_irregular_pct", "quad_angle_outlier_pct"):
+            for k in soft:
                 if th.get(k + "_max") is not None:
                     _check(m, th, k, k + "_max", fails, unset)
-            if topo.get("grades", {}).get("open_boundary") == "FAIL":
+            if tg.get("open_boundary") == "FAIL":
                 fails.append("open_boundary")
+            if "budget" in topo:
+                m["topology_budget_error_pct"] = topo["budget"]["rel_error_pct"]
+                if topo["budget"]["grade"] == "FAIL":
+                    fails.append("topology_budget")
+                elif topo["budget"]["grade"] == "WARN":
+                    notes.append("topology budget: under the exact target by more than the tolerance")
+            gated = set(hard) | {"open_boundary", "budget"} | {k for k in soft if th.get(k + "_max") is not None}
+            other = sorted(k for k, g in tg.items() if g in ("WARN", "FAIL") and k not in gated)
+            if other:
+                notes.append("topology grades outside G2 thresholds: "
+                             + ", ".join(f"{k}={tg[k]}" for k in other))
         if not sil:
             notes.append("no source given: silhouette deviation not measured")
             unset.append("silhouette_max_dev")

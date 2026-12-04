@@ -51,10 +51,11 @@ When the user reviews, prefer the review viewer over screenshots: `review_notes.
 Run `production/scripts/blender/topology_metrics.py` on each mesh being shipped (in Production Mode: `mesh_metrics.py` with `gate: G2` and `topology: true`); guide `../references/topology-metrics.md`. Pass `watertight: true` for 3D-print or closed assets. Screenshots show shape; metrics show what screenshots hide (degenerate faces, mixed winding, tiny holes, budget drift).
 
 Grades → severity:
-- FAIL on non-manifold, zero-area faces, inconsistent normals, loose elements, or open boundary on a watertight asset → **Blocker**
+- FAIL on non-manifold edges or vertices, zero-area faces, inconsistent normals, loose elements, or on open boundary / small holes of a watertight asset → **Blocker**
 - Exact budget over by > 5 % → **Blocker** if far over, otherwise **Major**
-- FAIL on small holes, valence irregularity, quad angle outliers, n-gons → **Major**
-- Any WARN → **Minor**, or **Note** when the brief explains it
+- FAIL on valence irregularity, quad angle outliers, n-gons → **Major**
+- Any WARN → **Minor**, or **Note** when the brief explains it (e.g. intended openings on leaf cards or pipes)
+- N/A (valence on meshes under 50 faces, quad angles without quads) → not a defect
 
 If the asset was edited after an approval, also run `local_edit_guard.py mode: verify` (`../references/local-edit-protocol.md`). A FAIL there is a **Blocker**: approved geometry changed or the seam is open.
 

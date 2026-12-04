@@ -1,22 +1,39 @@
 """Topology metrics with PASS / WARN / FAIL grades — a measured topology gate.
 
-Metric set adapted from how artist-mesh research scores topology (Kiln, arXiv 2611.37349:
-non-manifold %, zero-area faces, valence irregularity, small-hole density, quad corner angles
-outside 30-150 deg), plus mixed face winding and loose elements. Geometry can match the source
-while topology is broken, so topology gets its own numbers. Guide:
-`.claude/skills/references/topology-metrics.md`.
+Definitions follow Kiln (arXiv 2611.37349, Sec. A.3–A.4) where the paper defines the metric; the
+pack's additions are marked [ext]. Geometry can match the source while topology is broken, so
+topology gets its own numbers. Guide: `.claude/skills/references/topology-metrics.md`.
+
+    nonmanifold_edge_pct   edges incident to MORE than two faces, % of all edges (paper NM%)
+    nonmanifold_verts      [ext] vertices whose faces do not form one fan (bow-ties, holes or
+                           shells touching at a point): bmesh BMVert.is_manifold, wire/loose excluded
+    zero_area_faces        paper ZF: area < 1e-12 after scaling the mesh to [-1, 1]^3; [ext] also
+                           slivers with area <= 1e-6 * longest_edge^2 (off-axis near-collinear faces
+                           that float noise keeps just above zero)
+    inconsistent_normal_edges [ext] manifold edges whose two faces wind the same way
+    loose_elements         [ext] loose vertices + wire edges (edges with no face)
+    small_holes_per_1k     paper SL/1k: isolated components of the boundary-edge graph with 3–8
+                           vertices, every vertex of boundary degree 2, per 1,000 faces
+    valence_irregular_pct  paper Val. irr.: non-isolated vertices with |valence - 6| >= 2, % ;
+                           [ext] quad-dominant meshes use |valence - 4| >= 2
+    quad_angle_outlier_pct paper AngOut%: corners of quads outside [30, 150] deg; other faces excluded
+    ngon_pct               [ext] faces with more than 4 sides, %
 
 args:
-    object      (str, required)  mesh object
-    budget      (dict, optional) {"tris": N} | {"verts": N} | {"faces": N}: target count
-    budget_tol  (float, 0.05)    allowed relative error; over by more -> FAIL, under by more -> WARN
-    watertight  (bool, False)    closed / 3D-print assets: any open boundary edge -> FAIL
-    evaluated   (bool, True)     measure with modifiers applied (False: the raw cage)
-    thresholds  (dict, optional) {metric: [warn_above, fail_above]} overriding DEFAULT_THRESHOLDS
-    project_dir (str, optional)  write reports/topology-<object>.json
+    object       (str, required)  mesh object
+    budget       (dict, optional) exactly one of {"tris": N} | {"verts": N} | {"faces": N}
+    budget_tol   (float, 0.05)    allowed relative error (paper S5%: within 5 %); over -> FAIL, under -> WARN
+    watertight   (bool, False)    closed / 3D-print assets: open boundary and small holes FAIL;
+                                  otherwise small holes are at most WARN (leaf cards, open pipes)
+    evaluated    (bool, True)     measure with modifiers applied (False: the raw cage)
+    min_faces_valence (int, 50)   below this many faces valence is reported but graded N/A
+                                  (a 6-face cube has no regular vertex and is still a good asset)
+    thresholds   (dict, optional) {metric: [warn_above, fail_above]} or {metric: fail_above}
+    project_dir  (str, optional)  write reports/topology-<object>.json
 
-returns: counts, valence_target, valence_histogram, metrics, grades, budget (when given), overall.
-Defaults are starting points, not research values: tune valence and angle gates per project.
+returns: counts, valence_target, valence_histogram, metrics, grades, budget (when given), notes, overall.
+WARN/FAIL numbers are this pack's defaults, calibrated against the paper's Tab. 1 (Kiln val. irr.
+11.3 %, baselines 19.7–80.4 %): tune them per project.
 
 Also importable: `measure(obj, ...)` is used by mesh_metrics.py (`topology: true`, gate G2).
 """
@@ -49,37 +66,48 @@ C = _load_common()
 
 DEFAULT_THRESHOLDS = {
     # metric: (warn_above, fail_above)
-    "nonmanifold_edge_pct": (0.0, 0.0),      # any non-manifold edge fails
-    "zero_area_faces": (0, 0),               # any degenerate face fails
-    "inconsistent_normal_edges": (0, 0),     # mixed face winding fails
+    "nonmanifold_edge_pct": (0.0, 0.0),
+    "nonmanifold_verts": (0, 0),
+    "zero_area_faces": (0, 0),
+    "inconsistent_normal_edges": (0, 0),
     "loose_elements": (0, 0),
-    "small_holes_per_1k": (0.0, 0.5),        # warn on any, fail when common
-    "valence_irregular_pct": (15.0, 30.0),   # share of interior verts off target valence
-    "quad_angle_outlier_pct": (2.0, 5.0),    # quad corners outside 30-150 deg
+    "small_holes_per_1k": (0.0, 0.0),        # FAIL only when watertight; otherwise capped at WARN
+    "valence_irregular_pct": (15.0, 30.0),
+    "quad_angle_outlier_pct": (2.0, 5.0),
     "ngon_pct": (0.0, 2.0),
 }
 
-SMALL_HOLE_MAX_EDGES = 8
+SMALL_LOOP_VERTS = (3, 8)
 ANGLE_MIN, ANGLE_MAX = 30.0, 150.0
+ZF_NORMALIZED_AREA = 1e-12
+SLIVER_RATIO = 1e-6
 
 
-def _boundary_loops(bm):
-    """Group boundary edges into connected loops; return list of edge counts."""
-    boundary = {e for e in bm.edges if len(e.link_faces) == 1}
-    loops = []
-    while boundary:
-        stack = [boundary.pop()]
-        size = 1
+def _small_loops(bm) -> int:
+    """Paper SL: isolated boundary-edge components of 3–8 verts, every vert boundary degree 2."""
+    bedges = [e for e in bm.edges if len(e.link_faces) == 1]
+    deg = {}
+    for e in bedges:
+        for v in e.verts:
+            deg[v] = deg.get(v, 0) + 1
+    seen, count = set(), 0
+    for start in deg:
+        if start in seen:
+            continue
+        comp, stack = [], [start]
+        seen.add(start)
         while stack:
-            e = stack.pop()
-            for v in e.verts:
-                for ne in v.link_edges:
-                    if ne in boundary:
-                        boundary.remove(ne)
-                        stack.append(ne)
-                        size += 1
-        loops.append(size)
-    return loops
+            v = stack.pop()
+            comp.append(v)
+            for e in v.link_edges:
+                if len(e.link_faces) == 1:
+                    o = e.other_vert(v)
+                    if o not in seen:
+                        seen.add(o)
+                        stack.append(o)
+        if SMALL_LOOP_VERTS[0] <= len(comp) <= SMALL_LOOP_VERTS[1] and all(deg[v] == 2 for v in comp):
+            count += 1
+    return count
 
 
 def _grade(value, warn, fail):
@@ -90,15 +118,27 @@ def _grade(value, warn, fail):
     return "PASS"
 
 
-def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=True,
-            watertight=False, thresholds=None) -> dict:
-    """Topology metrics + PASS/WARN/FAIL grades for one mesh object (see module doc)."""
+def _thresholds(user) -> dict:
     th = dict(DEFAULT_THRESHOLDS)
-    for k, v in (thresholds or {}).items():
-        th[k] = tuple(v)
+    for k, v in (user or {}).items():
+        if k not in DEFAULT_THRESHOLDS:
+            raise ValueError(f"unknown threshold '{k}'; valid: {', '.join(DEFAULT_THRESHOLDS)}")
+        if isinstance(v, (int, float)):
+            th[k] = (float(v), float(v))
+        else:
+            w, f = v
+            th[k] = (float(w), float(f))
+    return th
 
+
+def _bmesh_for(obj, evaluated, notes):
+    if obj.mode == "EDIT":
+        obj.update_from_editmode()
     bm = bmesh.new()
-    if evaluated:
+    in_layer = obj.name in bpy.context.view_layer.objects
+    if evaluated and not in_layer:
+        notes.append("object is not in the active view layer: measured the raw mesh, modifiers ignored")
+    if evaluated and in_layer:
         dg = bpy.context.evaluated_depsgraph_get()
         eo = obj.evaluated_get(dg)
         me = eo.to_mesh()
@@ -106,7 +146,15 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
         eo.to_mesh_clear()
     else:
         bm.from_mesh(obj.data)
-    bm.verts.ensure_lookup_table()
+    return bm
+
+
+def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=True,
+            watertight=False, thresholds=None, min_faces_valence=50) -> dict:
+    """Topology metrics + PASS/WARN/FAIL grades for one mesh object (see module doc)."""
+    th = _thresholds(thresholds)
+    notes = []
+    bm = _bmesh_for(obj, evaluated, notes)
 
     nv, ne, nf = len(bm.verts), len(bm.edges), len(bm.faces)
     tris = sum(len(f.verts) - 2 for f in bm.faces)
@@ -114,39 +162,40 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
     n_quad = sum(1 for f in bm.faces if len(f.verts) == 4)
     n_ngon = nf - n_tri - n_quad
 
-    # Non-manifold edges: wire (0 faces) or >2 faces. Boundary edges counted apart.
-    nm_edges = sum(1 for e in bm.edges if len(e.link_faces) == 0 or len(e.link_faces) > 2)
+    nm_edges = sum(1 for e in bm.edges if len(e.link_faces) > 2)
     boundary_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
-    inconsistent = sum(1 for e in bm.edges
-                       if len(e.link_faces) == 2 and not e.is_contiguous)
-    loose_verts = sum(1 for v in bm.verts if not v.link_edges)
     wire_edges = sum(1 for e in bm.edges if not e.link_faces)
+    loose_verts = sum(1 for v in bm.verts if not v.link_edges)
+    nm_verts = sum(1 for v in bm.verts if v.link_faces and not v.is_manifold)
+    inconsistent = sum(1 for e in bm.edges if len(e.link_faces) == 2 and not e.is_contiguous)
 
-    # Zero-area faces, relative to object size.
+    # Zero-area: paper criterion on the mesh scaled to [-1, 1]^3, plus relative slivers.
     if nv:
-        xs = [v.co.x for v in bm.verts]; ys = [v.co.y for v in bm.verts]; zs = [v.co.z for v in bm.verts]
-        diag = math.dist((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))) or 1.0
+        lo = [min(v.co[i] for v in bm.verts) for i in range(3)]
+        hi = [max(v.co[i] for v in bm.verts) for i in range(3)]
+        extent = max(h - l for h, l in zip(hi, lo)) or 1.0
     else:
-        diag = 1.0
-    area_eps = (diag * 1e-6) ** 2
-    zero_area = sum(1 for f in bm.faces if f.calc_area() <= area_eps)
+        extent = 1.0
+    scale2 = (2.0 / extent) ** 2
+    zero_area = 0
+    for f in bm.faces:
+        a = f.calc_area()
+        longest = max(e.calc_length() for e in f.edges)
+        if a * scale2 < ZF_NORMALIZED_AREA or a <= SLIVER_RATIO * longest * longest:
+            zero_area += 1
 
-    # Valence irregularity on interior vertices.
+    # Valence over non-isolated vertices (paper: |d - 6| >= 2).
     quad_dominant = nf > 0 and n_quad / nf >= 0.5
     target_val = 4 if quad_dominant else 6
-    interior = [v for v in bm.verts
-                if v.link_edges and all(len(e.link_faces) == 2 for e in v.link_edges)]
-    irregular = [v for v in interior if len(v.link_edges) != target_val]
+    active = [v for v in bm.verts if v.link_edges]
+    irregular = sum(1 for v in active if abs(len(v.link_edges) - target_val) >= 2)
     val_hist = {}
-    for v in interior:
+    for v in active:
         k = len(v.link_edges)
         val_hist[k] = val_hist.get(k, 0) + 1
 
-    # Holes.
-    loops = _boundary_loops(bm)
-    small_holes = sum(1 for n in loops if n <= SMALL_HOLE_MAX_EDGES)
+    small_loops = _small_loops(bm)
 
-    # Quad corner angles.
     corners = out = 0
     for f in bm.faces:
         if len(f.verts) != 4:
@@ -161,17 +210,24 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
 
     m = {
         "nonmanifold_edge_pct": round(100.0 * nm_edges / ne, 3) if ne else 0.0,
+        "nonmanifold_verts": nm_verts,
         "zero_area_faces": zero_area,
         "inconsistent_normal_edges": inconsistent,
         "loose_elements": loose_verts + wire_edges,
-        "small_holes_per_1k": round(1000.0 * small_holes / nf, 3) if nf else 0.0,
-        "valence_irregular_pct": round(100.0 * len(irregular) / len(interior), 2) if interior else 0.0,
+        "small_holes_per_1k": round(1000.0 * small_loops / nf, 3) if nf else 0.0,
+        "valence_irregular_pct": round(100.0 * irregular / len(active), 2) if active else 0.0,
         "quad_angle_outlier_pct": round(100.0 * out / corners, 2) if corners else 0.0,
         "ngon_pct": round(100.0 * n_ngon / nf, 2) if nf else 0.0,
     }
     grades = {k: _grade(v, *th[k]) for k, v in m.items()}
     if not n_quad:
         grades["quad_angle_outlier_pct"] = "N/A"
+    if nf < min_faces_valence:
+        grades["valence_irregular_pct"] = "N/A"
+        notes.append(f"valence not graded below {min_faces_valence} faces")
+    if not watertight and grades["small_holes_per_1k"] == "FAIL":
+        grades["small_holes_per_1k"] = "WARN"
+        notes.append("small open loops found; graded WARN because watertight is false (intended openings?)")
     if watertight:
         grades["open_boundary"] = "FAIL" if boundary_edges else "PASS"
 
@@ -179,11 +235,14 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
         "object": obj.name,
         "counts": {"verts": nv, "edges": ne, "faces": nf, "tris": tris,
                    "tri_faces": n_tri, "quad_faces": n_quad, "ngon_faces": n_ngon,
-                   "boundary_edges": boundary_edges, "boundary_loops": len(loops)},
+                   "boundary_edges": boundary_edges, "small_loops": small_loops,
+                   "nonmanifold_edges": nm_edges, "wire_edges": wire_edges},
+        "evaluated": bool(evaluated),
         "valence_target": target_val,
         "valence_histogram": dict(sorted(val_hist.items())),
         "metrics": m,
         "grades": grades,
+        "notes": notes,
     }
 
     if budget:
@@ -204,17 +263,34 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
     return report
 
 
+def parse_budget(budget):
+    """{"tris": N} -> ("tris", N). Raises ValueError on several units or a non-positive count."""
+    if not budget:
+        return None, None
+    units = [u for u in ("tris", "verts", "faces") if budget.get(u) is not None]
+    extra = set(budget) - {"tris", "verts", "faces"}
+    if len(units) != 1 or extra:
+        raise ValueError('budget takes exactly one of "tris", "verts", "faces"')
+    n = int(budget[units[0]])
+    if n <= 0:
+        raise ValueError("budget must be a positive count")
+    return units[0], n
+
+
 def run(args: dict) -> dict:
     ob = bpy.data.objects.get(args.get("object", ""))
     if ob is None or ob.type != "MESH":
         return C.result_error(f"mesh object not found: {args.get('object')}")
-    budget = args.get("budget") or {}
-    unit = next((u for u in ("tris", "verts", "faces") if budget.get(u)), None)
-    rep = measure(ob, budget=budget.get(unit) if unit else None, budget_unit=unit or "tris",
-                  budget_tol=float(args.get("budget_tol", 0.05)),
-                  evaluated=bool(args.get("evaluated", True)),
-                  watertight=bool(args.get("watertight", False)),
-                  thresholds=args.get("thresholds"))
+    try:
+        unit, target = parse_budget(args.get("budget"))
+        rep = measure(ob, budget=target, budget_unit=unit or "tris",
+                      budget_tol=float(args.get("budget_tol", 0.05)),
+                      evaluated=bool(args.get("evaluated", True)),
+                      watertight=bool(args.get("watertight", False)),
+                      thresholds=args.get("thresholds"),
+                      min_faces_valence=int(args.get("min_faces_valence", 50)))
+    except (ValueError, TypeError) as exc:
+        return C.result_error(str(exc))
     if args.get("project_dir"):
         rep["written"] = C.write_json(
             os.path.join(args["project_dir"], "reports", f"topology-{ob.name}.json"), rep)

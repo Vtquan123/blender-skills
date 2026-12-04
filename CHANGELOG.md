@@ -10,17 +10,21 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 
 ### Added
 - **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
-  FAIL grades — non-manifold %, zero-area faces, inconsistent normals, loose elements, small holes per 1k faces,
-  valence irregularity, quad corners outside 30–150°, n-gons, open boundary (`watertight`), and exact-budget
-  error (±5 % by default). Metric set adapted from Kiln (arXiv 2611.37349). `mesh_metrics.py` gains
-  `topology: true` for gate G2 (zero-area faces and inconsistent normals max 0; the rest when `*_max` is given).
+  FAIL grades. Paper definitions from Kiln (arXiv 2611.37349, Sec. A.3): NM% (edges with > 2 faces), zero-area
+  faces, small loops SL/1k (3–8 vertex boundary components, boundary degree 2), valence irregularity
+  (|d − 6| ≥ 2; |d − 4| ≥ 2 on quad-dominant meshes), quad corners outside 30–150°, exact-budget error (±5 %).
+  Pack additions: non-manifold vertices, sliver faces, inconsistent normals, loose elements, n-gons, open
+  boundary (`watertight`). Small holes FAIL only on watertight assets; valence is N/A under 50 faces.
+  `mesh_metrics.py` gains `topology: true` for gate G2 (raw mesh by default, like the other G2 counts).
   Guide: `references/topology-metrics.md`.
 - **Local edit guard** — `production/scripts/blender/local_edit_guard.py` (`snapshot` / `verify` / `cleanup`):
-  protected region + boundary band, as in Kiln's asynchronous regional editing. Verify passes only when protected
-  vertices and faces are unchanged, every seam edge still has faces on both sides (interface completeness 100 %)
-  and there are no non-manifold edges. Guide: `references/local-edit-protocol.md`.
-- `production/tests/run_topology_tests.py` — clean / broken meshes, budget grades, G2 with topology, local edit
-  pass, moved protected vertex, torn seam, cleanup (11 checks, no assets needed).
+  protected region + boundary band, as in Kiln's regional editing. Verify passes only when protected vertices and
+  faces are unchanged (flips included), no face was added on protected vertices, interface completeness is 100 %
+  (paper IC%, pre-existing open borders excluded) and no new non-manifold edge appeared. Works in Edit Mode;
+  snapshot stored one record per line (0.2 s for 14.6k vertices). Guide: `references/local-edit-protocol.md`.
+- `production/tests/run_topology_tests.py` — 37 checks, no assets needed, including the adversarial-review cases
+  (off-axis degenerate faces, holes sharing a vertex, bow-ties, low-poly cubes, leaf cards, open-border seams,
+  pre-existing wire / non-manifold edges, Edit Mode, flipped / added protected faces, large-mesh speed).
 
 ### Changed
 - `retopology`: input cleanup step before shrinkwrap (via `mesh_cleanup.py`, floaters, smoothed guide), partial

@@ -1,9 +1,13 @@
 # Local Edit Protocol (Protected Region + Boundary Band)
 
 > `production/scripts/blender/local_edit_guard.py` (`mode: snapshot | verify | cleanup`).
-> Adapted from Kiln (arXiv 2611.37349).
+> Adapted from Kiln (arXiv 2611.37349, Sec. 4.2, A.4, D.3).
 
-Edit or re-topologize one part of a finished mesh without touching the rest. Kiln updates only a target region, keeps everything outside it fixed, and lets a thin band at the edge of the region adapt so the seam closes. In its ablation the region-plus-band recipe kept the seam almost fully intact (99.3 % interface completeness), against about 80 % when the whole mesh was updated at once and 96 % with a region but no band.
+Edit or re-topologize one part of a finished mesh without touching the rest. Kiln updates only a target region, keeps the protected region fixed, and lets a thin band at the edge of the region adapt so the seam closes.
+
+The paper's numbers show why this matters:
+- **Tab. 4:** regenerating the whole mesh and stitching the part back kept only **7.8 %** of interface edges complete, against **99.3 %** for regional editing. 40 industry professionals preferred the regional result 73.6 % of the time.
+- **Tab. 9 ablation:** updating the whole mesh at once reached 80.2 % interface completeness, a region without a boundary band 96.1 %, and region plus band 99.3 %.
 
 ## When to Use
 
@@ -18,11 +22,11 @@ Do **not** regenerate, remesh, or decimate the whole object to change one part, 
 
 | Zone | What it is | Allowed |
 |------|-----------|---------|
-| **Protected** | Everything outside the edit region | Nothing moves; no faces added or removed |
+| **Protected** | Faces whose vertices are all outside the edit region | Nothing changes: no move, flip, removal, or new face on protected vertices |
 | **Boundary band** | `band_rings` edge rings inside the region, next to the protected part | Small moves to blend shape and flow into the protected part |
 | **Core** | Rest of the region | Free to rebuild, retopo, sculpt, add or remove geometry |
 
-`band_rings: 1` for small edits and hard surface, `2` for organic blends or large shape changes.
+Use `band_rings: 1` for small edits and hard surface, and `2` for organic blends or large shape changes.
 
 ## Workflow
 
@@ -39,20 +43,32 @@ guard({"object": "SM_Asset", "mode": "snapshot", "band_rings": 1})
 guard({"object": "SM_Asset", "mode": "verify", "project_dir": "<project>"})
 ```
 
-1. **Define region.** Assign the vertices to change to vertex group `EDIT_REGION` (or select them; the selection is used when the group is missing). Make it a little larger than the change so the band has room.
-2. **Snapshot.** Creates vertex groups `EDIT_PROTECTED` and `EDIT_BAND` and stores the protected geometry in text block `EDIT_GUARD_<object>`, saved with the .blend.
+1. **Define region.** Assign the vertices to change to vertex group `EDIT_REGION`, or just select them (Object or Edit Mode). The selection is used when the group is missing or empty. Make the region a little larger than the change so the band has room.
+2. **Snapshot.** This creates vertex groups `EDIT_PROTECTED` and `EDIT_BAND` and stores the protected geometry in text block `EDIT_GUARD_<object>`, saved with the .blend. It takes a fraction of a second on meshes of tens of thousands of vertices. A region that covers the whole mesh is refused.
 3. **Hide protected.** In Edit Mode, hide `EDIT_PROTECTED` so edits cannot reach it. Do not apply whole-object modifiers during the edit.
-4. **Edit core.** For a patch retopo, connect new topology to the existing seam vertices; never add vertices on the seam.
-5. **Blend band.** Slide, smooth or relax `EDIT_BAND` vertices so the transition reads cleanly.
-6. **Verify.** `result` must be `PASS`: `protected_verts_moved_or_missing` = 0, `protected_faces_changed` = 0, `interface_completeness_pct` = 100, `nonmanifold_edges_total` = 0.
-7. **Metrics.** Run `topology_metrics.py` (`topology-metrics.md`) and compare with the pre-edit report: no metric may get worse.
+4. **Edit core.** For a patch retopo, connect new topology to the existing seam vertices. Never add vertices on the seam.
+5. **Blend band.** Slide, smooth, or relax `EDIT_BAND` vertices so the transition reads cleanly.
+6. **Verify.** `result` must be `PASS`:
+   - `protected_verts_moved_or_missing` = 0
+   - `protected_faces_changed` = 0 (a flipped face counts as changed)
+   - `protected_faces_added` = 0
+   - `interface_completeness_pct` = 100
+   - `new_nonmanifold_edges` = 0. Edges that were already non-manifold at snapshot are ignored.
+7. **Metrics.** Run `topology_metrics.py` (`topology-metrics.md`) and compare with the pre-edit report. No metric may get worse.
 8. **Cleanup.** `mode: cleanup` removes the text block and `EDIT_*` groups before export.
 
-On FAIL: restore moved protected vertices or close the open seam edges listed, then verify again. Never mark a local edit done on a FAIL.
+**Interface completeness** follows the paper (Sec. A.4):
+- An interface edge has exactly one preserved face and one face touching the region before the edit. Open borders that existed before the edit are not interface edges.
+- After the edit, an interface edge is complete when it still has its original preserved face and exactly one other face.
+- Editing next to a mesh border, or on half a mesh under a Mirror modifier, therefore verifies cleanly.
+
+On FAIL, `examples` lists up to 20 offending items each: moved vertices, changed or added faces, open interface edges, and new non-manifold edges, as coordinates. Fix those items and verify again. Never mark a local edit done on a FAIL.
+
+`warnings` reports new vertices far outside the region's bounding box (beyond 25 % of its diagonal). This is not a failure, because an edit may legitimately grow the shape, but confirm it was intended.
 
 ## Notes
 
-- Matching uses local coordinates rounded to 1e-5 (0.01 mm at 1 unit = 1 m), so vertex indices may change.
-- Mirror modifiers: edit one half, then confirm the mirror seam with `topology_metrics.py`.
-- Rigged meshes: protected vertices keep their weights; re-check band weights (`skin_weights.py mode: check`).
+- Matching uses local coordinates rounded to 5 decimals, so vertex indices may change during the edit. A protected vertex counts as moved once its rounded coordinate changes. That happens at movements of up to about 1e-5 units (0.01 mm at 1 unit = 1 m), depending on where it sits.
+- Mirror modifiers: edit one half, then confirm the mirror seam with `topology_metrics.py` (`evaluated: true`).
+- Rigged meshes: protected vertices keep their weights. Re-check band weights with `skin_weights.py mode: check`.
 - In a project folder, log the edit and the verify result in `PROJECT.md`'s changelog.
