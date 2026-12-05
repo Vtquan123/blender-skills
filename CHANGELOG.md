@@ -15,9 +15,10 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
   (|d − 6| ≥ 2; |d − 4| ≥ 2 on quad-dominant meshes), quad corners outside 30–150°; exact-budget error
   (±5 %, paper S5%, Sec. A.4). Pack additions: non-manifold vertices (fan count), sliver faces, inconsistent
   normals, loose elements, n-gons, open boundary (`watertight`). Small holes FAIL only on watertight assets;
-  valence is N/A under 50 faces; budget and thresholds are validated. Per-model `profile` threshold sets
-  (`default`, `print` (watertight by default), `lowpoly`, `deform`, `hard_surface`, `scan_raw`) change only the
-  valence / quad-angle gates and the watertight default; defects stay gated at 0 in every profile. `mesh_metrics.py` gains
+  valence is N/A under 50 faces and quad angles under 20 quads; budget and thresholds are validated.
+  Per-model `profile` threshold sets (`default`, `print`, `lowpoly`, `deform`, `hard_surface`, `scan_raw`)
+  change only the edge-flow gates and the watertight default. `print` (watertight by default) and `scan_raw`
+  grade edge flow INFO. Defects stay gated at 0 in every profile. `mesh_metrics.py` gains
   `topology: true` for gate G2 (raw mesh by default, like the other G2 counts; N/A grades and open assets are
   not failed by soft thresholds; bad topology args fail the gate without aborting the call).
   Guide: `references/topology-metrics.md`.
@@ -27,12 +28,13 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
   duplicates), added faces and faces attached away from the seam, interface completeness 100 % (paper IC%,
   pre-existing open borders excluded), and new non-manifold edges / vertices. Works in Edit Mode, survives
   object renames; about 0.4 s / 0.8 s at 14k faces, 7 s / 14 s at 210k. Guide: `references/local-edit-protocol.md`.
-- `production/tests/run_topology_tests.py` — 75 checks, no assets needed, covering both adversarial reviews and
-  the profiles; Edit Mode checks are reported as skipped when there is no window. All 21 deliberate code
+- `production/tests/run_topology_tests.py` — 80 checks, no assets needed, covering both adversarial reviews and
+  the profiles; Edit Mode checks are reported as skipped when there is no window. All 25 deliberate code
   mutations used during review (each check removed or weakened in turn) make at least one test fail.
-- Field-tested through Blender MCP on a real print project (two finished low-poly models and the raw
-  AI-generated mesh): counts cross-checked against Blender's Select Non-Manifold, local edit verified on a
-  copy. This led to the `print` / `lowpoly` profiles and a wider far-geometry warning margin.
+- Field-tested through Blender MCP on 6 real print projects (planter, framed relief, pen holder, polar bear,
+  T-Rex, Quetzalcoatlus; 12 finished meshes and 2 raw AI meshes). Counts were cross-checked against Blender's
+  Select Non-Manifold, and local edits were verified on copies. This led to the profiles, advisory edge flow
+  for `print`, the 20-quad minimum, the empty-core warning, and a wider far-geometry warning margin.
 
 ### Changed
 - `retopology`: input cleanup step before shrinkwrap (via `mesh_cleanup.py`, floaters, smoothed guide), partial

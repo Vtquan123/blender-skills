@@ -55,7 +55,7 @@ Grades → severity:
 - Exact budget over by > 5 % → **Blocker** if far over, otherwise **Major**
 - FAIL on valence irregularity, quad angle outliers, n-gons → **Major**
 - Any WARN → **Minor**, or **Note** when the brief explains it (e.g. intended openings on leaf cards or pipes)
-- N/A (valence on meshes under 50 faces, quad angles without quads) → not a defect
+- N/A (valence on meshes under 50 faces, quad angles with fewer than 20 quads) or INFO (edge flow under `print` / `scan_raw`) → not a defect
 
 G2 gates only the hard topology metrics (and the soft ones a project sets `*_max` for). The severities above apply to the full topology report, so a G2 pass with a FAIL in its notes (n-gons, say) is still a Major in QA.
 

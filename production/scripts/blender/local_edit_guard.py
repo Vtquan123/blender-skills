@@ -250,7 +250,12 @@ def snapshot(obj_name, region_group="EDIT_REGION", band_rings=1):
 
     _set_groups(obj, {"EDIT_PROTECTED": protected, "EDIT_BAND": band})
     _write_snapshot(obj, header, records)
+    warnings = []
+    if len(band) == len(region):
+        warnings.append("core is empty: every region vertex is in the boundary band. Grow the region "
+                        "(low-density meshes need a larger one) or use band_rings 0 for a pure move")
     return C.result_ok(object=obj.name, region_size=len(region), band_size=len(band),
+                       core_size=len(region) - len(band), warnings=warnings,
                        protected_verts=len(records["pv"]), protected_faces=len(prot_faces),
                        protected_edges=len(prot_edges), seam_verts=len(seam),
                        interface_edges=len(interface), preexisting_nonmanifold_edges=len(nm),

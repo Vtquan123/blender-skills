@@ -232,19 +232,42 @@ def run(args: dict) -> dict:
         vi = base["metrics"]["valence_irregular_pct"]
         grades = {p: topo({"object": pol.name, "profile": p})["grades"]["valence_irregular_pct"]
                   for p in ("default", "print", "lowpoly", "deform", "hard_surface", "scan_raw")}
-        check("profiles_change_valence_gate", 10 < vi < 35 and grades["print"] == "PASS"
-              and grades["lowpoly"] == "PASS" and grades["deform"] in ("WARN", "FAIL")
-              and grades["deform"] != grades["print"], {"valence_pct": vi, "grades": grades})
+        check("profiles_change_valence_gate", 10 < vi < 35 and grades["print"] == "INFO"
+              and grades["scan_raw"] == "INFO" and grades["lowpoly"] == "PASS"
+              and grades["deform"] in ("WARN", "FAIL"), {"valence_pct": vi, "grades": grades})
         r = topo({"object": "T_Leaf", "profile": "print"})
         check("print_profile_watertight_default", r["watertight"] and r["grades"]["open_boundary"] == "FAIL", r["grades"])
         r = topo({"object": "T_Leaf", "profile": "print", "watertight": False})
         check("explicit_watertight_overrides_profile", not r["watertight"] and "open_boundary" not in r["grades"], r["grades"])
-        r = topo({"object": pol.name, "profile": "print", "thresholds": {"valence_irregular_pct": [1, 2]}})
+        r = topo({"object": pol.name, "profile": "lowpoly", "thresholds": {"valence_irregular_pct": [1, 2]}})
         check("thresholds_override_profile", r["thresholds"]["valence_irregular_pct"] == [1.0, 2.0]
               and r["grades"]["valence_irregular_pct"] == "FAIL", r["thresholds"]["valence_irregular_pct"])
         r = topo({"object": pol.name, "profile": "print"})
         check("profile_reported", r["profile"] == "print"
               and r["thresholds"]["zero_area_faces"] == [0.0, 0.0], r["thresholds"])
+        def ngon_box(bm):
+            bmesh.ops.create_cylinder(bm, cap_ends=True, segments=12, radius1=1, radius2=1, depth=2) \
+                if hasattr(bmesh.ops, "create_cylinder") else \
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=1, radius2=1, depth=2)
+            bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if not any(len(f.verts) > 4 for f in e.link_faces)],
+                                      cuts=4, use_grid_fill=True)
+        nb = make("T_NgonPrint", ngon_box)
+        rd = topo({"object": nb.name})
+        rp = topo({"object": nb.name, "profile": "print"})
+        check("print_flow_metrics_advisory", rd["grades"]["ngon_pct"] == "FAIL" and rp["grades"]["ngon_pct"] == "INFO"
+              and rp["overall"] == "PASS", {"default": rd["grades"], "print": rp["grades"]})
+        r = metrics({"target": pol.name, "gate": "G2", "topology": {"profile": "print", "watertight": False},
+                     "thresholds": {"triangles_max": 100000, "valence_irregular_pct_max": 1}})
+        check("g2_info_not_gated", r["topology"]["metrics"]["valence_irregular_pct"] > 1
+              and "valence_irregular_pct" not in r["gate"]["failing"], r["gate"])
+        def few_quads(bm):
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+            f = [x for x in bm.faces][:12]
+            bmesh.ops.join_triangles(bm, faces=f, angle_face_threshold=3.2, angle_shape_threshold=3.2)
+        fq = make("T_FewQuads", few_quads)
+        r = topo({"object": fq.name})
+        check("few_quads_angle_na", 0 < r["counts"]["quad_faces"] < 20
+              and r["grades"]["quad_angle_outlier_pct"] == "N/A", {"quads": r["counts"]["quad_faces"], "g": r["grades"]})
         r = topo({"object": pol.name, "profile": "nope"})
         check("unknown_profile_error", not r["ok"], r.get("error"))
 
@@ -431,6 +454,13 @@ def run(args: dict) -> dict:
             v.select = abs(v.co.x) < 1.6 and abs(v.co.y) < 1.6
         s = guard({"object": es.name, "mode": "snapshot"})
         check("empty_group_uses_selection", s["ok"] and s["region_size"] == 9, s)
+
+        ec = make("T_EmptyCore", grid(10))
+        group(ec, "EDIT_REGION", [v.index for v in ec.data.vertices if abs(v.co.x) < 0.6 and abs(v.co.y) < 0.6])
+        s = guard({"object": ec.name, "mode": "snapshot"})
+        check("empty_core_warns", s["ok"] and s["core_size"] == 0 and s["warnings"], s)
+        s = guard({"object": "T_Grid2", "mode": "snapshot"})
+        check("nonempty_core_no_warning", s["ok"] and s["core_size"] == 1 and not s["warnings"], s)
 
         wm = make("T_WholeMesh", grid(4))
         group(wm, "EDIT_REGION", range(len(wm.data.vertices)))

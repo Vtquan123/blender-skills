@@ -45,6 +45,7 @@ guard({"object": "SM_Asset", "mode": "verify", "project_dir": "<project>"})
 
 1. **Define region.** Assign the vertices to change to vertex group `EDIT_REGION`, or just select them (Object or Edit Mode). The selection is used when the group is missing or empty. Make the region a little larger than the change so the band has room.
 2. **Snapshot.** This creates vertex groups `EDIT_PROTECTED` and `EDIT_BAND` and stores the protected geometry in a text block saved with the .blend. The block's name is kept on the object, so renaming the object is safe. A region that covers the whole mesh is refused.
+   - If every region vertex ends up in the band, the snapshot warns that the core is empty. This is common on low-density meshes. Grow the region, or use `band_rings: 0` for a pure move of the selected vertices.
    - Cost grows with the protected part. On 14k faces, snapshot takes about 0.4 s, verify about 0.8 s, and the text block is about 3 MB.
    - On 210k faces, snapshot takes about 7 s, verify about 14 s, and the text block is about 50 MB. Run cleanup as soon as verify passes.
 3. **Hide protected.** In Edit Mode, hide `EDIT_PROTECTED` so edits cannot reach it. Do not apply whole-object modifiers during the edit.

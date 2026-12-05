@@ -18,23 +18,26 @@ print(topo({"object": "SM_Asset", "profile": "print",
 
 ## Pick a Profile for the Kind of Model
 
-Defects that break export, baking, or printing are gated at 0 in every profile: non-manifold edges and vertices, zero-area faces, inconsistent normals, and loose elements. Profiles only change the gates that depend on what the mesh is for (pole density, quad angles) and whether the mesh must be closed.
+Defects that break export, baking, or printing are gated at 0 in every profile: non-manifold edges and vertices, zero-area faces, inconsistent normals, and loose elements. Profiles only change the edge-flow gates (pole density, quad angles, n-gons), which depend on what the mesh is for, and whether the mesh must be closed. **INFO** means the metric is measured and reported but never graded WARN or FAIL.
 
-| `profile` | Use for | Valence WARN / FAIL | Quad angles WARN / FAIL | `watertight` default |
-|-----------|---------|--------------------|------------------------|----------------------|
-| `default` | General assets | 15 / 30 % | 2 / 5 % | false |
-| `print` | 3D-print models, including decimated low poly | 35 / 50 % | 2 / 5 % | **true** |
-| `lowpoly` | Stylized or decimated game low poly, PSX, faceted looks | 35 / 50 % | 5 / 10 % | false |
-| `deform` | Characters and creatures to be rigged | 10 / 20 % | 1 / 3 % | false |
-| `hard_surface` | Props, vehicles, weapons (poles at corners and bevels) | 25 / 40 % | 2 / 5 % | false |
-| `scan_raw` | Raw scans and AI-generated meshes before cleanup | 30 / 60 % | 2 / 5 % | false |
+| `profile` | Use for | Valence WARN / FAIL | Quad angles WARN / FAIL | N-gons WARN / FAIL | `watertight` default |
+|-----------|---------|--------------------|------------------------|-------------------|----------------------|
+| `default` | General assets | 15 / 30 % | 2 / 5 % | 0 / 2 % | false |
+| `print` | 3D-print models of any style | INFO | INFO | INFO | **true** |
+| `lowpoly` | Stylized or decimated game low poly, PSX, faceted looks | 35 / 50 % | 5 / 10 % | 0 / 2 % | false |
+| `deform` | Characters and creatures to be rigged | 10 / 20 % | 1 / 3 % | 0 / 2 % | false |
+| `hard_surface` | Props, vehicles, weapons (poles at corners and bevels) | 25 / 40 % | 2 / 5 % | 0 / 2 % | false |
+| `scan_raw` | Raw scans and AI-generated meshes before cleanup | INFO | INFO | INFO | false |
+
+Quad angles are graded N/A when the mesh has fewer than 20 quads, because a handful of quads makes the percentage noise.
 
 - Choose the profile from the brief or the asset type. When in doubt, use `default`.
 - Explicit `watertight` and `thresholds` override the profile. The report echoes `profile`, `watertight`, and the effective `thresholds`.
 - Calibration:
   - `default` comes from the paper's triangle-mesh Tab. 1 (see below).
-  - `print` and `lowpoly` were set after two finished, printable low-poly models scored 27–28 % valence irregularity and would otherwise warn on every asset.
-  - The other profiles are starting points. Tune them per project.
+  - `print` comes from a field test on 12 finished, printable models: organic decimated animals and dinosaurs, hard-surface low-poly planters and pen holders, and flat reliefs. They scored 10–88 % valence irregularity, up to 31 % n-gons, and up to 33 % quad-angle outliers. None of that affects printing, so `print` grades edge flow INFO.
+  - The same test found real defects that `print` still fails on: degenerate triangles in a relief, and holes and non-manifold geometry in raw AI meshes.
+  - `lowpoly` reuses the 35/50 % valence gate measured on decimated models. The other profiles are starting points. Tune them per project.
 
 | Arg | Default | Meaning |
 |-----|---------|---------|

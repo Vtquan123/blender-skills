@@ -23,7 +23,9 @@ topology gets its own numbers. Guide: `.claude/skills/references/topology-metric
 args:
     object       (str, required)  mesh object
     profile      (str, "default") threshold set for the kind of model (see PROFILES):
-                                  default | print | lowpoly | deform | hard_surface | scan_raw
+                                  default | print | lowpoly | deform | hard_surface | scan_raw.
+                                  print and scan_raw grade edge-flow metrics (valence, quad angles,
+                                  n-gons) INFO: reported, never WARN/FAIL
     budget       (dict, optional) exactly one of {"tris": N} | {"verts": N} | {"faces": N}, N a positive
                                   integer; "verts" counts vertices used by faces, like the paper's V_out
     budget_tol   (float, 0.05)    allowed relative error (paper S5%, Sec. A.4: within 5 %);
@@ -86,23 +88,27 @@ DEFAULT_THRESHOLDS = {
     "ngon_pct": (0.0, 2.0),
 }
 
-# Per-model threshold sets: (overrides of DEFAULT_THRESHOLDS, default for watertight, purpose).
-# Only valence and quad-angle gates differ; defects that break export or printing stay at 0 everywhere.
+# Per-model threshold sets: (overrides of DEFAULT_THRESHOLDS, default for watertight, advisory
+# metrics, purpose). Advisory metrics are measured and reported but graded INFO (never WARN/FAIL).
+# Defects that break export or printing are gated at 0 in every profile.
+FLOW_METRICS = frozenset({"valence_irregular_pct", "quad_angle_outlier_pct", "ngon_pct"})
 PROFILES = {
-    "default": ({}, False,
+    "default": ({}, False, frozenset(),
                 "general assets; valence gate calibrated on Kiln Tab. 1 triangle meshes"),
-    "print": ({"valence_irregular_pct": (35.0, 50.0)}, True,
-              "3D-print models, often decimated low poly: watertight by default; pole density "
-              "does not affect printability (finished print models measured 27-28 %)"),
+    "print": ({"valence_irregular_pct": (35.0, 50.0)}, True, FLOW_METRICS,
+              "3D-print models: watertight by default; edge flow (poles, quad angles, n-gons) does not "
+              "affect printing, so it is advisory. Field test: 12 finished print models (organic "
+              "decimated, hard-surface low poly, reliefs) had 10-88 % valence irregularity"),
     "lowpoly": ({"valence_irregular_pct": (35.0, 50.0), "quad_angle_outlier_pct": (5.0, 10.0)}, False,
-                "stylized / decimated game low poly, PSX, faceted looks"),
+                frozenset(), "stylized / decimated game low poly, PSX, faceted looks"),
     "deform": ({"valence_irregular_pct": (10.0, 20.0), "quad_angle_outlier_pct": (1.0, 3.0)}, False,
-               "characters and creatures to be rigged: clean flow and square quads matter"),
-    "hard_surface": ({"valence_irregular_pct": (25.0, 40.0)}, False,
+               frozenset(), "characters and creatures to be rigged: clean flow and square quads matter"),
+    "hard_surface": ({"valence_irregular_pct": (25.0, 40.0)}, False, frozenset(),
                      "props, vehicles, weapons: poles expected at corners and bevels"),
-    "scan_raw": ({"valence_irregular_pct": (30.0, 60.0)}, False,
+    "scan_raw": ({"valence_irregular_pct": (30.0, 60.0)}, False, FLOW_METRICS,
                  "raw scans / AI-generated meshes before cleanup: measure defects, not flow"),
 }
+MIN_QUADS_ANGLE = 20   # fewer quads than this: quad angle outliers are graded N/A (too few corners)
 
 SMALL_LOOP_VERTS = (3, 8)
 ANGLE_MIN, ANGLE_MAX = 30.0, 150.0
@@ -272,14 +278,19 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
         "ngon_pct": round(100.0 * n_ngon / nf, 2) if nf else 0.0,
     }
     grades = {k: _grade(v, *th[k]) for k, v in m.items()}
-    if not n_quad:
+    if n_quad < MIN_QUADS_ANGLE:
         grades["quad_angle_outlier_pct"] = "N/A"
+        if n_quad:
+            notes.append(f"quad angles not graded below {MIN_QUADS_ANGLE} quads ({n_quad} found)")
     if nf < min_faces_valence:
         grades["valence_irregular_pct"] = "N/A"
         notes.append(f"valence not graded below {min_faces_valence} faces")
     if not watertight and grades["small_holes_per_1k"] == "FAIL":
         grades["small_holes_per_1k"] = "WARN"
         notes.append("small open loops found; graded WARN because watertight is false (intended openings?)")
+    for k in PROFILES[profile][2]:
+        if grades.get(k) not in ("N/A", None):
+            grades[k] = "INFO"
     if watertight:
         grades["open_boundary"] = "FAIL" if boundary_edges else "PASS"
 

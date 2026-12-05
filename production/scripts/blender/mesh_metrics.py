@@ -231,8 +231,8 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
             for k in soft:
                 if th.get(k + "_max") is None:
                     continue
-                if tg.get(k) == "N/A":
-                    notes.append(f"{k} not graded (N/A): {k}_max skipped")
+                if tg.get(k) in ("N/A", "INFO"):
+                    notes.append(f"{k} not graded ({tg.get(k)}): {k}_max skipped")
                 elif k == "small_holes_per_1k" and not watertight:
                     notes.append("small_holes_per_1k_max skipped: topology.watertight is false")
                 else:
@@ -246,7 +246,7 @@ def make_gate(gid: str, out: dict, th: dict, bake) -> dict | None:
                     fails.append("topology_budget")
                 elif topo["budget"]["grade"] == "WARN":
                     notes.append("topology budget: under the exact target by more than the tolerance")
-            gated = set(hard) | {"open_boundary", "budget"} | gated_soft | {k for k in soft if tg.get(k) == "N/A"}
+            gated = set(hard) | {"open_boundary", "budget"} | gated_soft | {k for k in soft if tg.get(k) in ("N/A", "INFO")}
             other = sorted(k for k, g in tg.items() if g in ("WARN", "FAIL") and k not in gated)
             if other:
                 notes.append("topology grades outside G2 thresholds: "
