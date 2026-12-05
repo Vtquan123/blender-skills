@@ -2,6 +2,10 @@
 
 Reference targets for game-ready assets. Adjust per project spec; these are AAA-informed defaults.
 
+## Exact Targets
+
+These ranges are soft. When the brief or spec sets an exact count, hit it within **±5 %**: over fails, under warns (spare budget). Measure with `production/scripts/blender/topology_metrics.py` (`budget: {"tris": N}`), see `topology-metrics.md`.
+
 ## Props
 
 | Tier | Triangles | Use Case |
