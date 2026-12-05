@@ -35,7 +35,7 @@ Audit (metrics) → Identify Issues → Fix → Re-Audit (compare metrics)
 Run via MCP scene queries where possible:
 
 ### Geometry
-- [ ] `production/scripts/blender/topology_metrics.py` run; see `../references/topology-metrics.md`
+- [ ] `production/scripts/blender/topology_metrics.py` run with the asset's `profile` (`lowpoly`, `hard_surface`, `deform`, `print`, or `default`); see `../references/topology-metrics.md`
 - [ ] Triangle count vs budget (`../references/polycount-budgets.md`); error % reported when the target is exact
 - [ ] Zero-area faces = 0; inconsistent normal edges = 0
 - [ ] Duplicate vertices merged

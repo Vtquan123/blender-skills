@@ -12,19 +12,40 @@ Through the MCP (`execute_blender_code`), load the script with runpy so it finds
 ```python
 import runpy
 topo = runpy.run_path("<repo>/production/scripts/blender/topology_metrics.py")["run"]
-print(topo({"object": "SM_Asset", "watertight": False,
+print(topo({"object": "SM_Asset", "profile": "print",
             "budget": {"tris": 3000}, "budget_tol": 0.05}))
 ```
+
+## Pick a Profile for the Kind of Model
+
+Defects that break export, baking, or printing are gated at 0 in every profile: non-manifold edges and vertices, zero-area faces, inconsistent normals, and loose elements. Profiles only change the gates that depend on what the mesh is for (pole density, quad angles) and whether the mesh must be closed.
+
+| `profile` | Use for | Valence WARN / FAIL | Quad angles WARN / FAIL | `watertight` default |
+|-----------|---------|--------------------|------------------------|----------------------|
+| `default` | General assets | 15 / 30 % | 2 / 5 % | false |
+| `print` | 3D-print models, including decimated low poly | 35 / 50 % | 2 / 5 % | **true** |
+| `lowpoly` | Stylized or decimated game low poly, PSX, faceted looks | 35 / 50 % | 5 / 10 % | false |
+| `deform` | Characters and creatures to be rigged | 10 / 20 % | 1 / 3 % | false |
+| `hard_surface` | Props, vehicles, weapons (poles at corners and bevels) | 25 / 40 % | 2 / 5 % | false |
+| `scan_raw` | Raw scans and AI-generated meshes before cleanup | 30 / 60 % | 2 / 5 % | false |
+
+- Choose the profile from the brief or the asset type. When in doubt, use `default`.
+- Explicit `watertight` and `thresholds` override the profile. The report echoes `profile`, `watertight`, and the effective `thresholds`.
+- Calibration:
+  - `default` comes from the paper's triangle-mesh Tab. 1 (see below).
+  - `print` and `lowpoly` were set after two finished, printable low-poly models scored 27–28 % valence irregularity and would otherwise warn on every asset.
+  - The other profiles are starting points. Tune them per project.
 
 | Arg | Default | Meaning |
 |-----|---------|---------|
 | `object` | — | Mesh object (Object or Edit Mode) |
+| `profile` | `default` | Threshold set for the kind of model: `default`, `print`, `lowpoly`, `deform`, `hard_surface`, `scan_raw` (table above) |
 | `budget` | none | Exactly one of `{"tris": N}` / `{"verts": N}` / `{"faces": N}`, N a positive integer: **only when the brief or spec gives an exact target count**. `verts` counts vertices used by faces, like the paper's V_out |
 | `budget_tol` | 0.05 | Allowed relative error on that target |
-| `watertight` | false | Closed / 3D-print assets: open boundary and small holes FAIL. Otherwise small holes are at most WARN (leaf cards, open pipes, planes) |
+| `watertight` | from profile | Closed / 3D-print assets: open boundary and small holes FAIL. Otherwise small holes are at most WARN (leaf cards, open pipes, planes). `true` for `print`, `false` for the other profiles |
 | `evaluated` | true | Measure with modifiers applied; `false` = raw cage. Objects created earlier in the same script are evaluated too; an object the view layer does not evaluate (other scene, excluded or hidden collection) is measured raw, with a note |
 | `min_faces_valence` | 50 | Below this face count valence is reported but graded N/A: a 6-face cube has no regular vertex and is still a good low-poly asset |
-| `thresholds` | defaults below | `{metric: [warn_above, fail_above]}` (warn ≤ fail) or `{metric: fail_above}`; unknown keys are an error |
+| `thresholds` | from profile | `{metric: [warn_above, fail_above]}` (warn ≤ fail) or `{metric: fail_above}`, applied on top of the profile; unknown keys are an error |
 | `project_dir` | none | Write `reports/topology-<object>.json` |
 
 In Production Mode, pass `topology: true` (or the same args as a dict) to `mesh_metrics.py` with `gate: G2`. There it measures the raw mesh by default (`evaluated: false`), like the other G2 counts. G2 gates non-manifold vertices, zero-area faces, inconsistent normals and loose elements (max 0), open boundary and an exceeded exact budget. It also gates valence, quad angles and small holes when you set their `*_max`, except where the grade is N/A, or for small holes when `watertight` is false. Other topology grades go to the gate's notes; qa-review still grades them. Bad topology args fail the gate as `topology_args` without losing the other results. See `../qa-review/references/production-gates.md`.
@@ -44,9 +65,11 @@ In Production Mode, pass `topology: true` (or the same args as a dict) to `mesh_
 | `ngon_pct` | [ext] Faces with more than 4 sides | 0 % | 2 % |
 | `budget` | Relative error vs the exact target (paper S5%, Sec. A.4: within 5 %, symmetric); [ext] grading is asymmetric | under by > tol | over by > tol |
 
-The WARN/FAIL numbers are this pack's defaults. The valence gate is calibrated on triangle meshes against the paper's Tab. 1: Kiln scores 11.3 % (PASS), TreeMeshGPT and DeepMesh 19.7–22.4 % (WARN), FastMesh 80.4 % (FAIL). The quad target (|d − 4| ≥ 2) reuses the same numbers without calibration. Tighten valence for hero deforming meshes and loosen it for hard-surface props where poles sit at corners.
+The WARN/FAIL numbers above are the `default` profile. Its valence gate is calibrated on triangle meshes against the paper's Tab. 1: Kiln scores 11.3 % (PASS), TreeMeshGPT and DeepMesh 19.7–22.4 % (WARN), FastMesh 80.4 % (FAIL). The quad target (|d − 4| ≥ 2) reuses the same numbers without calibration. Tighten valence for hero deforming meshes and loosen it for hard-surface props where poles sit at corners.
 
 Holes that share a vertex are not "small loops" under the paper's definition (their shared vertex sits on four boundary edges). They show up as `nonmanifold_verts`, so they are still caught.
+
+**Cross-checking with Blender:** Select → Select All by Trait → Non Manifold matches `counts.nonmanifold_edges` (with only Multiple Faces ticked) and `counts.boundary_edges` (with only Boundaries ticked). Its Vertices option selects more than `nonmanifold_verts` does, because it also selects every vertex on a non-manifold edge. This pack counts those through `nonmanifold_edge_pct` instead. On a real AI-generated mesh, Blender selected 19 vertices where `nonmanifold_verts` was 1, and the 15 non-manifold edges and 50 boundary edges matched exactly.
 
 ## Reading the Results
 

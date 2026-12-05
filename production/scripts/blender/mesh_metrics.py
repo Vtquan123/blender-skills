@@ -13,7 +13,7 @@ args:
                                    for G3: uv_overlap_max, materials_max (budgets.materials)
     bake          (dict, optional) for G3: the result of bake_maps.py ({"paths": {...}, "empty_maps": [...]})
     topology      (bool|dict, False) also run topology_metrics.py on the target (true, or its args:
-                                   watertight, thresholds, budget, budget_tol, evaluated,
+                                   profile, watertight, thresholds, budget, budget_tol, evaluated,
                                    min_faces_valence). Measured on the raw mesh by default
                                    (evaluated: false), like the other G2 counts. For G2 this adds
                                    zero_area_faces / inconsistent_normal_edges / nonmanifold_verts /
@@ -173,9 +173,10 @@ def run(args: dict) -> dict:
                 tgt, budget=target, budget_unit=unit or "tris",
                 budget_tol=float(topo_args.get("budget_tol", 0.05)),
                 evaluated=bool(topo_args.get("evaluated", False)),
-                watertight=bool(topo_args.get("watertight", False)),
+                watertight=None if topo_args.get("watertight") is None else bool(topo_args["watertight"]),
                 thresholds=topo_args.get("thresholds"),
-                min_faces_valence=int(topo_args.get("min_faces_valence", 50)))
+                min_faces_valence=int(topo_args.get("min_faces_valence", 50)),
+                profile=topo_args.get("profile", "default"))
         except (ImportError, ValueError, TypeError) as exc:
             out["topology"] = {"error": str(exc)}
     if args.get("project_dir"):

@@ -22,16 +22,20 @@ topology gets its own numbers. Guide: `.claude/skills/references/topology-metric
 
 args:
     object       (str, required)  mesh object
+    profile      (str, "default") threshold set for the kind of model (see PROFILES):
+                                  default | print | lowpoly | deform | hard_surface | scan_raw
     budget       (dict, optional) exactly one of {"tris": N} | {"verts": N} | {"faces": N}, N a positive
                                   integer; "verts" counts vertices used by faces, like the paper's V_out
     budget_tol   (float, 0.05)    allowed relative error (paper S5%, Sec. A.4: within 5 %);
                                   [ext] over -> FAIL, under -> WARN (the paper's metric is symmetric)
-    watertight   (bool, False)    closed / 3D-print assets: open boundary and small holes FAIL;
-                                  otherwise small holes are at most WARN (leaf cards, open pipes)
+    watertight   (bool, profile)  closed / 3D-print assets: open boundary and small holes FAIL;
+                                  otherwise small holes are at most WARN (leaf cards, open pipes).
+                                  Default comes from the profile (true for print, else false)
     evaluated    (bool, True)     measure with modifiers applied (False: the raw cage)
     min_faces_valence (int, 50)   below this many faces valence is reported but graded N/A
                                   (a 6-face cube has no regular vertex and is still a good asset)
-    thresholds   (dict, optional) {metric: [warn_above, fail_above]} (warn <= fail) or {metric: fail_above}
+    thresholds   (dict, optional) {metric: [warn_above, fail_above]} (warn <= fail) or {metric: fail_above};
+                                  applied on top of the profile
     project_dir  (str, optional)  write reports/topology-<object>.json
 
 returns: counts, valence_target, valence_histogram, metrics, grades, budget (when given), notes, overall.
@@ -82,6 +86,24 @@ DEFAULT_THRESHOLDS = {
     "ngon_pct": (0.0, 2.0),
 }
 
+# Per-model threshold sets: (overrides of DEFAULT_THRESHOLDS, default for watertight, purpose).
+# Only valence and quad-angle gates differ; defects that break export or printing stay at 0 everywhere.
+PROFILES = {
+    "default": ({}, False,
+                "general assets; valence gate calibrated on Kiln Tab. 1 triangle meshes"),
+    "print": ({"valence_irregular_pct": (35.0, 50.0)}, True,
+              "3D-print models, often decimated low poly: watertight by default; pole density "
+              "does not affect printability (finished print models measured 27-28 %)"),
+    "lowpoly": ({"valence_irregular_pct": (35.0, 50.0), "quad_angle_outlier_pct": (5.0, 10.0)}, False,
+                "stylized / decimated game low poly, PSX, faceted looks"),
+    "deform": ({"valence_irregular_pct": (10.0, 20.0), "quad_angle_outlier_pct": (1.0, 3.0)}, False,
+               "characters and creatures to be rigged: clean flow and square quads matter"),
+    "hard_surface": ({"valence_irregular_pct": (25.0, 40.0)}, False,
+                     "props, vehicles, weapons: poles expected at corners and bevels"),
+    "scan_raw": ({"valence_irregular_pct": (30.0, 60.0)}, False,
+                 "raw scans / AI-generated meshes before cleanup: measure defects, not flow"),
+}
+
 SMALL_LOOP_VERTS = (3, 8)
 ANGLE_MIN, ANGLE_MAX = 30.0, 150.0
 ZF_NORMALIZED_AREA = 1e-12
@@ -123,8 +145,11 @@ def _grade(value, warn, fail):
     return "PASS"
 
 
-def _thresholds(user) -> dict:
+def _thresholds(user, profile="default") -> dict:
+    if profile not in PROFILES:
+        raise ValueError(f"unknown profile '{profile}'; valid: {', '.join(PROFILES)}")
     th = dict(DEFAULT_THRESHOLDS)
+    th.update(PROFILES[profile][0])
     for k, v in (user or {}).items():
         if k not in DEFAULT_THRESHOLDS:
             raise ValueError(f"unknown threshold '{k}'; valid: {', '.join(DEFAULT_THRESHOLDS)}")
@@ -174,9 +199,11 @@ def _nonmanifold_vert(v) -> bool:
 
 
 def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=True,
-            watertight=False, thresholds=None, min_faces_valence=50) -> dict:
+            watertight=None, thresholds=None, min_faces_valence=50, profile="default") -> dict:
     """Topology metrics + PASS/WARN/FAIL grades for one mesh object (see module doc)."""
-    th = _thresholds(thresholds)
+    th = _thresholds(thresholds, profile)
+    if watertight is None:
+        watertight = PROFILES[profile][1]
     notes = []
     bm = _bmesh_for(obj, evaluated, notes)
 
@@ -258,6 +285,9 @@ def measure(obj, budget=None, budget_unit="tris", budget_tol=0.05, evaluated=Tru
 
     report = {
         "object": obj.name,
+        "profile": profile,
+        "watertight": bool(watertight),
+        "thresholds": {k: list(v) for k, v in th.items()},
         "counts": {"verts": nv, "edges": ne, "faces": nf, "tris": tris,
                    "tri_faces": n_tri, "quad_faces": n_quad, "ngon_faces": n_ngon,
                    "boundary_edges": boundary_edges, "small_loops": small_loops,
@@ -319,9 +349,10 @@ def run(args: dict) -> dict:
         rep = measure(ob, budget=target, budget_unit=unit or "tris",
                       budget_tol=float(args.get("budget_tol", 0.05)),
                       evaluated=bool(args.get("evaluated", True)),
-                      watertight=bool(args.get("watertight", False)),
+                      watertight=None if args.get("watertight") is None else bool(args["watertight"]),
                       thresholds=args.get("thresholds"),
-                      min_faces_valence=int(args.get("min_faces_valence", 50)))
+                      min_faces_valence=int(args.get("min_faces_valence", 50)),
+                      profile=args.get("profile", "default"))
     except (ValueError, TypeError) as exc:
         return C.result_error(str(exc))
     if args.get("project_dir"):

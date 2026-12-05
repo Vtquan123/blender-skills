@@ -35,8 +35,9 @@ verify: result PASS only when
       preserved face and one face touching the region before the edit (pre-existing open borders
       excluded); it is complete when it still has its preserved face plus exactly one other face,
     - no new non-manifold edge or vertex appeared (ones present at snapshot are ignored).
-New vertices far outside the region's bounding box (beyond 25 % of its diagonal or two average
-edge lengths, whichever is larger) are reported as a warning, not a failure. A band vertex moved
+New vertices far outside the region's bounding box (beyond one region diagonal or four average
+edge lengths, whichever is larger) are reported as a warning, not a failure: edits that stretch or
+grow the shape stay quiet, stray geometry far away is flagged. A band vertex moved
 exactly onto a protected coordinate is indistinguishable from that protected vertex.
 
 cleanup: removes the text block and EDIT_* groups (do this before export).
@@ -71,7 +72,7 @@ C = _load_common()
 
 ROUND = 5          # decimal places used to match coordinates
 LIST_MAX = 20      # how many offending items verify lists
-BBOX_MARGIN = 0.25  # new verts beyond region bbox + 25 % of its diagonal -> warning
+BBOX_MARGIN = 1.0   # new verts beyond region bbox + one region diagonal -> warning
 
 
 def _key(co):
@@ -287,7 +288,7 @@ def verify(obj_name):
                        and any(c in pv_count and c not in seam for c in fk)})
     lo, hi = header["region_bbox"]
     diag = sum((h - l) ** 2 for h, l in zip(hi, lo)) ** 0.5
-    m = max(BBOX_MARGIN * diag, 2.0 * header.get("avg_edge", 0.0)) + 10 ** -ROUND
+    m = max(BBOX_MARGIN * diag, 4.0 * header.get("avg_edge", 0.0)) + 10 ** -ROUND
     far = [k for k in vert_count if k not in pv_count
            and any(k[i] < lo[i] - m or k[i] > hi[i] + m for i in range(3))]
     bm.free()

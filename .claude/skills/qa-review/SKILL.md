@@ -48,7 +48,7 @@ When the user reviews, prefer the review viewer over screenshots: `review_notes.
 
 ## Topology Metrics (every mesh asset)
 
-Run `production/scripts/blender/topology_metrics.py` on each mesh being shipped (in Production Mode: `mesh_metrics.py` with `gate: G2` and `topology: true`); guide `../references/topology-metrics.md`. Pass `watertight: true` for 3D-print or closed assets. Screenshots show shape; metrics show what screenshots hide (degenerate faces, mixed winding, tiny holes, budget drift).
+Run `production/scripts/blender/topology_metrics.py` on each mesh being shipped (in Production Mode: `mesh_metrics.py` with `gate: G2` and `topology: true`); guide `../references/topology-metrics.md`. Pick `profile` from the asset type: `print` (closed by default), `lowpoly`, `deform` (rigged characters and creatures), `hard_surface`, `scan_raw`, or `default`. Pass `watertight: true` for other closed assets. Screenshots show shape; metrics show what screenshots hide (degenerate faces, mixed winding, tiny holes, budget drift).
 
 Grades → severity:
 - FAIL on non-manifold edges or vertices, zero-area faces, inconsistent normals, loose elements, or on open boundary / small holes of a watertight asset → **Blocker**

@@ -222,6 +222,32 @@ def run(args: dict) -> dict:
         r = topo({"object": clean.name, "thresholds": {"valence_irregular_pct": [30, 15]}})
         check("threshold_warn_above_fail_error", not r["ok"], r.get("error"))
 
+        # profiles: same mesh, different model kinds
+        def poles(bm):
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+            bmesh.ops.subdivide_edges(bm, edges=bm.edges[:10], cuts=1, use_grid_fill=True)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        pol = make("T_Poles", poles)
+        base = topo({"object": pol.name})
+        vi = base["metrics"]["valence_irregular_pct"]
+        grades = {p: topo({"object": pol.name, "profile": p})["grades"]["valence_irregular_pct"]
+                  for p in ("default", "print", "lowpoly", "deform", "hard_surface", "scan_raw")}
+        check("profiles_change_valence_gate", 10 < vi < 35 and grades["print"] == "PASS"
+              and grades["lowpoly"] == "PASS" and grades["deform"] in ("WARN", "FAIL")
+              and grades["deform"] != grades["print"], {"valence_pct": vi, "grades": grades})
+        r = topo({"object": "T_Leaf", "profile": "print"})
+        check("print_profile_watertight_default", r["watertight"] and r["grades"]["open_boundary"] == "FAIL", r["grades"])
+        r = topo({"object": "T_Leaf", "profile": "print", "watertight": False})
+        check("explicit_watertight_overrides_profile", not r["watertight"] and "open_boundary" not in r["grades"], r["grades"])
+        r = topo({"object": pol.name, "profile": "print", "thresholds": {"valence_irregular_pct": [1, 2]}})
+        check("thresholds_override_profile", r["thresholds"]["valence_irregular_pct"] == [1.0, 2.0]
+              and r["grades"]["valence_irregular_pct"] == "FAIL", r["thresholds"]["valence_irregular_pct"])
+        r = topo({"object": pol.name, "profile": "print"})
+        check("profile_reported", r["profile"] == "print"
+              and r["thresholds"]["zero_area_faces"] == [0.0, 0.0], r["thresholds"])
+        r = topo({"object": pol.name, "profile": "nope"})
+        check("unknown_profile_error", not r["ok"], r.get("error"))
+
         em = make("T_EditMeasure", cube(1))
         if edit_mode(em, True, "edit_mode_not_stale"):
             ebm = bmesh.from_edit_mesh(em.data)
@@ -267,6 +293,9 @@ def run(args: dict) -> dict:
         r = metrics({"target": "T_Broken", "gate": "G2", "topology": {"watertight": True},
                      "thresholds": {"triangles_max": 10000, "small_holes_per_1k_max": 0}})
         check("g2_small_holes_watertight_failed", "small_holes_per_1k" in r["gate"]["failing"], r["gate"]["failing"])
+        r = metrics({"target": "T_Leaf", "gate": "G2", "topology": {"profile": "print"},
+                     "thresholds": {"triangles_max": 10000}})
+        check("g2_print_profile_watertight", "open_boundary" in r["gate"]["failing"], r["gate"]["failing"])
         r = metrics({"target": clean.name, "gate": "G2", "topology": {"budget": 5000},
                      "thresholds": {"triangles_max": 10000}})
         check("g2_bad_topology_args_not_fatal", r["ok"] and "geometry" in r
@@ -351,6 +380,17 @@ def run(args: dict) -> dict:
         edit_bm(gob3, lambda bm: [bm.verts.new((40, 40, 40))])
         r = guard({"object": gob3.name, "mode": "verify"})
         check("far_new_geometry_warns_only", r["result"] == "PASS" and r["warnings"], r)
+
+        stretch = make("T_Stretch", grid(40))      # fine grid: the region diagonal sets the margin
+        reg_s = center_region(stretch)
+        group(stretch, "EDIT_REGION", reg_s)
+        guard({"object": stretch.name, "mode": "snapshot"})
+        band_s = members(stretch, "EDIT_BAND")
+        for i in set(reg_s) - band_s:
+            stretch.data.vertices[i].co.z += 2.5          # grow the shape well past the region
+        stretch.data.update()
+        r = guard({"object": stretch.name, "mode": "verify"})
+        check("stretch_edit_no_far_warning", r["result"] == "PASS" and not r["warnings"], r)
 
         border = make("T_Border", grid(10))
         corner = min(border.data.vertices, key=lambda v: (v.co.x, v.co.y)).co.copy()

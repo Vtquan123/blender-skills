@@ -67,7 +67,7 @@ guard({"object": "SM_Asset", "mode": "verify", "project_dir": "<project>"})
 
 On FAIL, `examples` lists up to 20 offending items each: moved vertices, changed or added faces, open interface edges, and new non-manifold edges, as coordinates. Fix those items and verify again. Never mark a local edit done on a FAIL.
 
-`warnings` reports new vertices far outside the region's bounding box (beyond 25 % of its diagonal). This is not a failure, because an edit may legitimately grow the shape, but confirm it was intended.
+`warnings` reports new vertices far outside the region's bounding box: farther than one region diagonal, or four average edge lengths, whichever is larger. This is not a failure. Edits that stretch or grow the shape stay quiet, while stray geometry far away is flagged so you can confirm it was intended.
 
 ## Notes
 

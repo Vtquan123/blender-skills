@@ -37,7 +37,7 @@ Retopo inherits the defects of its reference: a shrinkwrap target with floaters,
 1. Run `production/scripts/blender/mesh_cleanup.py` on a copy (weld → loose → degenerate → holes → normals); see `../blender-modeler/references/mesh-cleanup.md`. Skip weld for print models (`print: true`).
 2. Check `components` in its before/after report; delete small disconnected islands that are not part of the design (floaters).
 3. Smooth a noisy guide: duplicate the reference and add a light Smooth / Corrective Smooth (or one Subdivision level, applied) so retopo snaps to form, not to noise or old triangulation.
-4. Measure the cleaned reference with `production/scripts/blender/topology_metrics.py` and note blockers before starting.
+4. Measure the cleaned reference with `production/scripts/blender/topology_metrics.py` (`profile: scan_raw`) and note blockers before starting.
 
 ## Retopology Methods
 
@@ -109,7 +109,7 @@ To fix or rebuild one area (a messy shoulder, a hand, a patch from a scan), do n
 - [ ] Polycount within budget
 - [ ] Poles placed at acceptable locations
 - [ ] Mesh manifold and watertight (if required)
-- [ ] `topology_metrics.py` overall PASS (or WARN with reasons): 0 non-manifold edges and vertices, 0 zero-area faces, 0 inconsistent normals, quad corner outliers within gate
+- [ ] `topology_metrics.py` overall PASS (or WARN with reasons), with `profile: deform` for meshes that will be rigged, `lowpoly` or `print` for low-poly targets: 0 non-manifold edges and vertices, 0 zero-area faces, 0 inconsistent normals, quad corner outliers within gate
 
 ## MCP Integration
 
