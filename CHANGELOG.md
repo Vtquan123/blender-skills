@@ -9,6 +9,42 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
+  FAIL grades. Paper definitions from Kiln (arXiv 2611.37349, Sec. A.3): NM% (edges with > 2 faces), zero-area
+  faces, small loops SL/1k (3–8 vertex boundary components, boundary degree 2), valence irregularity
+  (|d − 6| ≥ 2; |d − 4| ≥ 2 on quad-dominant meshes), quad corners outside 30–150°; exact-budget error
+  (±5 %, paper S5%, Sec. A.4). Pack additions: non-manifold vertices (fan count), sliver faces, inconsistent
+  normals, loose elements, n-gons, open boundary (`watertight`). Small holes FAIL only on watertight assets;
+  valence is N/A under 50 faces and quad angles under 20 quads; budget and thresholds are validated.
+  Per-model `profile` threshold sets (`default`, `print`, `lowpoly`, `deform`, `hard_surface`, `scan_raw`)
+  change only the edge-flow gates and the watertight default. `print` (watertight by default) and `scan_raw`
+  grade edge flow INFO. Defects stay gated at 0 in every profile. `mesh_metrics.py` gains
+  `topology: true` for gate G2 (raw mesh by default, like the other G2 counts; N/A grades and open assets are
+  not failed by soft thresholds; bad topology args fail the gate without aborting the call).
+  Guide: `references/topology-metrics.md`.
+- **Local edit guard** — `production/scripts/blender/local_edit_guard.py` (`snapshot` / `verify` / `cleanup`):
+  protected region + boundary band, as in Kiln's regional editing. Verify compares connectivity, not only
+  coordinates: vertex multiplicity (welds, splits), edges between protected vertices, protected faces (flips,
+  duplicates), added faces and faces attached away from the seam, interface completeness 100 % (paper IC%,
+  pre-existing open borders excluded), and new non-manifold edges / vertices. Works in Edit Mode, survives
+  object renames; about 0.4 s / 0.8 s at 14k faces, 7 s / 14 s at 210k. Guide: `references/local-edit-protocol.md`.
+- `production/tests/run_topology_tests.py` — 80 checks, no assets needed, covering both adversarial reviews and
+  the profiles; Edit Mode checks are reported as skipped when there is no window. All 25 deliberate code
+  mutations used during review (each check removed or weakened in turn) make at least one test fail.
+- Field-tested through Blender MCP on 6 real print projects (planter, framed relief, pen holder, polar bear,
+  T-Rex, Quetzalcoatlus; 12 finished meshes and 2 raw AI meshes). Counts were cross-checked against Blender's
+  Select Non-Manifold, and local edits were verified on copies. This led to the profiles, advisory edge flow
+  for `print`, the 20-quad minimum, the empty-core warning, and a wider far-geometry warning margin.
+
+### Changed
+- `retopology`: input cleanup step before shrinkwrap (via `mesh_cleanup.py`, floaters, smoothed guide), partial
+  retopo via the local edit protocol, exact-budget check, topology metrics in validation.
+- `qa-review`: topology metrics required for every shipped mesh, grade → severity mapping, verdict lines;
+  `production-gates.md` documents G2 + `topology`.
+- `asset-optimization`: metrics in audit and before/after report, LOD re-measure.
+- `blender-modeler`: editing approved meshes via the local edit protocol.
+- `polycount-budgets.md`, `validation-checklist.md`: exact-target tolerance and topology checks.
+
 - **AutoRemesher backend** — `production/scripts/blender/autoremesh.py` runs the core of the optional
   [AutoRemesher for Blender](https://github.com/jakeblakeley/autoremesher-blender) extension (`autoremesher_core`,
   MIT) in a subprocess of Blender's Python, so a native crash cannot take Blender or the MCP session down. Blocks

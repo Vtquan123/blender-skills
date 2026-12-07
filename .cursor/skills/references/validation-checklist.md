@@ -18,6 +18,9 @@ Run before marking any asset complete. Query scene via Blender MCP when availabl
 - [ ] No internal faces or non-manifold geometry
 - [ ] Correct normals (no inverted faces)
 - [ ] Hard edges use weighted normals or sharp edges as appropriate
+- [ ] `topology_metrics.py` overall PASS, or WARN with stated reasons (see `topology-metrics.md`)
+- [ ] Non-manifold vertices = 0, zero-area faces = 0, inconsistent normal edges = 0
+- [ ] If edited after approval: `local_edit_guard.py mode: verify` PASS (see `local-edit-protocol.md`)
 
 ## UVs
 
@@ -88,7 +91,8 @@ When user provided a reference photo/concept, also run `visual-match-checklist.m
 ## Validation Report: [Asset Name]
 
 **Status:** PASS / FAIL
-**Polycount:** [tris] (budget: [target])
+**Polycount:** [tris] (budget: [target], error % when exact)
+**Topology:** [overall grade + key metrics]
 **Materials:** [count]
 **UV Efficiency:** [%]
 **Scale:** [dimensions]

@@ -4,7 +4,7 @@ description: Core Blender modeling specialist for Edit Mode, modifiers, collecti
 license: MIT
 metadata:
   author: https://github.com/arjun988
-  version: "1.1.0"
+  version: "1.2.0"
   domain: blender
   role: specialist
   triggers: model, blockout, edit mode, modifier, collection, mesh, primitive, snap, pivot, scene organization
@@ -122,6 +122,10 @@ Prefer instances over duplicate geometry for repeated elements.
 
 Run it as one guarded call: `production/scripts/blender/mesh_cleanup.py` (weld → loose → degenerate → normals → transforms → guarded decimate → origin at base, before/after counts, decimate undone when it opens the mesh) — `references/mesh-cleanup.md`.
 
+## Editing an Approved Mesh
+
+To change one part of a mesh that is already approved or handed off, follow `../references/local-edit-protocol.md`: assign the area to `EDIT_REGION`, `production/scripts/blender/local_edit_guard.py mode: snapshot`, hide the protected part, edit the core, blend the boundary band, and `mode: verify` must PASS before handoff. Never regenerate, remesh, or decimate the whole object to change one part, then cut and stitch it back.
+
 ## MCP Integration
 
 ```
@@ -141,7 +145,8 @@ See `../references/mcp-integration.md`
 - Name objects `SM_` prefix immediately
 - Keep blockout separate from final geo
 - Apply transforms before boolean/export
-- Validate topology before handoff
+- Validate topology before handoff with `production/scripts/blender/topology_metrics.py` (`../references/topology-metrics.md`)
+- Use the local edit protocol for changes to approved meshes
 
 ### MUST NOT DO
 - Delete blockout before silhouette approved
@@ -149,6 +154,7 @@ See `../references/mcp-integration.md`
 - Leave default names (Cube.001)
 - Model without scale reference
 - Skip cleanup pass
+- Rebuild a whole approved mesh to change one part
 
 ## Reference Guide
 
@@ -157,6 +163,8 @@ See `../references/mcp-integration.md`
 | Modifier deep dive | `references/modifier-stack.md` | Complex modifier chains |
 | Scene organization | `references/scene-organization.md` | Large scenes |
 | Mesh cleanup (order, guards, budgets, AI meshes) | `references/mesh-cleanup.md` | Imported, generated or scanned meshes; before UVs/rigging/export |
+| Topology metrics | `../references/topology-metrics.md` | Cleanup and handoff |
+| Local edit protocol | `../references/local-edit-protocol.md` | Changing part of an approved mesh |
 | Pipeline | `../references/asset-pipeline.md` | Phase context |
 
 ## Handoff Points
