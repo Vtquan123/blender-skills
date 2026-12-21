@@ -2,8 +2,7 @@
 name returned by intake.py.
 
 Builds procedural meshes in a temporary scene ("_assembly_tests") and files in a temporary folder; everything is removed
-afterwards. Run inside Blender: runpy.run_path(this)["run"]({}) → {"passed", "failed", "skipped", "results"}.
-The gates.py checks need PyYAML and are reported as skipped where it is missing (Blender's own Python).
+afterwards. Run inside Blender: runpy.run_path(this)["run"]({}) → {"passed", "failed", "results"}.
 """
 import contextlib
 import copy
@@ -27,7 +26,7 @@ def run(args: dict) -> dict:
     ns = runpy.run_path(os.path.join(SCRIPTS, "blender", "assembly_check.py"))
     check, S, C = ns["run"], ns["S"], ns["C"]
     tmp = tempfile.mkdtemp(prefix="assembly_tests_")
-    results, failed, skipped = {}, [], []
+    results, failed = {}, []
 
     def ok(name, cond, detail=None):
         results[name] = {"ok": bool(cond), "detail": detail}
@@ -285,34 +284,30 @@ def run(args: dict) -> dict:
         json.dump(spec([seat, leg], size=[450, 450, 470]), open(pj, "w"))
         r = check({"project_dir": proj})
         ok("gate_written", C.read_json(os.path.join(proj, "reports", "gate-G2a.json"))["status"] == "needs_review", r["gate"])
-        try:
-            gates = runpy.run_path(os.path.join(SCRIPTS, "validation", "gates.py"))["main"]
-        except SystemExit:
-            skipped += ["g1a_then_pass", "edited_list_loses_approval", "undecided_number_blocks_pass", "g1a_fails_on_errors"]
-        else:
-            with contextlib.redirect_stdout(io.StringIO()):
-                gates(["parts", "--project", proj])
-                gates(["approve", "--project", proj, "--gate", "G1a"])
-            r = check({"project_dir": proj})
-            ok("g1a_then_pass", r["status"] == "pass", r["gate"])
-            json.dump(spec([seat, leg], size=[450, 450, 470], budget={"triangles": 4999}), open(pj, "w"))
-            ok("edited_list_loses_approval", check({"project_dir": proj})["status"] == "needs_review")
-            json.dump(spec([seat, leg]), open(pj, "w"))                                      # overall size left null
-            with contextlib.redirect_stdout(io.StringIO()):
-                gates(["parts", "--project", proj])
-                gates(["approve", "--project", proj, "--gate", "G1a"])
-            r = check({"project_dir": proj})
-            ok("undecided_number_blocks_pass", r["gate"]["metrics"]["parts_approved"] and r["status"] == "needs_review", r["gate"])
-            json.dump(spec([seat, seat]), open(pj, "w"))
-            with contextlib.redirect_stdout(io.StringIO()):
-                gates(["parts", "--project", proj])
-            ok("g1a_fails_on_errors", C.read_json(os.path.join(proj, "reports", "gate-G1a.json"))["status"] == "fail")
+        gates = runpy.run_path(os.path.join(SCRIPTS, "validation", "gates.py"))["main"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates(["parts", "--project", proj])
+            gates(["approve", "--project", proj, "--gate", "G1a"])
+        r = check({"project_dir": proj})
+        ok("g1a_then_pass", r["status"] == "pass", r["gate"])
+        json.dump(spec([seat, leg], size=[450, 450, 470], budget={"triangles": 4999}), open(pj, "w"))
+        ok("edited_list_loses_approval", check({"project_dir": proj})["status"] == "needs_review")
+        json.dump(spec([seat, leg]), open(pj, "w"))                                      # overall size left null
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates(["parts", "--project", proj])
+            gates(["approve", "--project", proj, "--gate", "G1a"])
+        r = check({"project_dir": proj})
+        ok("undecided_number_blocks_pass", r["gate"]["metrics"]["parts_approved"] and r["status"] == "needs_review", r["gate"])
+        json.dump(spec([seat, seat]), open(pj, "w"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            gates(["parts", "--project", proj])
+        ok("g1a_fails_on_errors", C.read_json(os.path.join(proj, "reports", "gate-G1a.json"))["status"] == "fail")
 
         # ------------------------------------------------------------------ intake.py run twice
         glb = os.path.join(tmp, "asset.glb")
         for o in sc.objects:
             o.select_set(o.name == "chair")
-        bpy.ops.export_scene.gltf(filepath=glb, use_selection=True)
+        bpy.ops.export_scene.gltf(filepath=glb, use_selection=True, use_active_scene=True)
         intake = runpy.run_path(os.path.join(SCRIPTS, "blender", "intake.py"))["run"]
         kept = [intake({"source": glb, "keep_scene": True})["scene"] for _ in range(2)]
         ok("intake_returns_real_scene", kept[0] != kept[1] and all(len(C.mesh_objects(bpy.data.scenes[k].objects)) == 1
@@ -345,7 +340,7 @@ def run(args: dict) -> dict:
             ob.keyframe_insert("location", frame=f)
         for o in sc.objects:
             o.select_set(o == ob)
-        bpy.ops.export_scene.gltf(filepath=glb, use_selection=True)
+        bpy.ops.export_scene.gltf(filepath=glb, use_selection=True, use_active_scene=True)
         runs = [intake({"source": glb, "keep_scene": True}) for _ in range(2)]
         got = [(len(r["spec"]["animation"]["actions"]), len(r["spec"]["textures"])) for r in runs]
         ok("intake_lists_own_data_once", got == [(1, 1), (1, 1)], got)
@@ -363,4 +358,4 @@ def run(args: dict) -> dict:
             win.scene = prev
         bpy.data.scenes.remove(sc)
         shutil.rmtree(tmp, ignore_errors=True)
-    return {"passed": len(results) - len(failed), "failed": failed, "skipped": skipped, "results": results}
+    return {"passed": len(results) - len(failed), "failed": failed, "results": results}

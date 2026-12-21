@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate runner for Production Mode (plain Python 3.9+, outside Blender). Requires PyYAML (pip install pyyaml).
+"""Gate runner for Production Mode (plain Python 3.9+, outside Blender). `plan` requires PyYAML (pip install pyyaml).
 
     python3 production/scripts/validation/gates.py plan    --project <projects/name>
     python3 production/scripts/validation/gates.py parts   --project <dir>
@@ -26,8 +26,8 @@ from datetime import datetime
 
 try:
     import yaml
-except ImportError:  # pragma: no cover
-    sys.exit("PyYAML is required: python3 -m pip install pyyaml")
+except ImportError:  # only `plan` reads YAML
+    yaml = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import parts_spec  # noqa: E402
@@ -37,6 +37,8 @@ CATS = os.path.join(REPO, "production", "presets", "categories")
 
 
 def load_yaml(path):
+    if yaml is None:
+        sys.exit("PyYAML is required: python3 -m pip install pyyaml")
     with open(path, encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
 
