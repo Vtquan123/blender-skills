@@ -7,10 +7,11 @@ args:
     project_dir   (str, optional)  project folder; when given, reports + checkpoint + state are written
     weld_distance (float, 1e-5)    weld distance for the topology check on a COPY
     keep_scene    (bool, False)    keep the INTAKE_ scene (e.g. to take screenshots); remove it later with
-                                   u3d_common.remove_scene(bpy.data.scenes["INTAKE_<name>"])
+                                   u3d_common.remove_scene(bpy.data.scenes[result["scene"]])
     save_checkpoint (bool, True)   save checkpoints/01_intake.blend (requires project_dir and keep_scene)
 
-returns: dict with ok, spec (input-spec content), gate (G0 json), paths written
+returns: dict with ok, spec (input-spec content), gate (G0 json), paths written, scene (real name of the kept scene:
+         Blender adds .001 when an INTAKE_ scene from an earlier run is still in the file)
 """
 import importlib.util
 import os
@@ -104,8 +105,8 @@ def run(args: dict) -> dict:
     base = os.path.splitext(os.path.basename(src))[0]
     checksum_before = C.sha256(src)
 
-    scene_name = f"INTAKE_{base}"
-    with C.temp_scene(scene_name, keep=keep):
+    with C.temp_scene(f"INTAKE_{base}", keep=keep) as sc:
+        scene_name = sc.name
         objs = C.import_any(src)
         meshes = C.mesh_objects(objs)
         per_obj, welded = [], []
