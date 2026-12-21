@@ -319,6 +319,40 @@ def run(args: dict) -> dict:
                                                                  for k in kept), kept)
         for k in kept:
             C.remove_scene(bpy.data.scenes[k])
+        # data that was already in the open file must not end up in input-spec or fail G0
+        other = bpy.data.actions.new("T_other")
+        other.use_fake_user = True
+        img = bpy.data.images.new("T_missing", 4, 4)
+        img.source, img.filepath, img.use_fake_user = "FILE", os.path.join(tmp, "nope.png"), True
+        r = intake({"source": glb})
+        ok("intake_ignores_other_data", r["gate"]["status"] == "pass" and not r["spec"]["animation"]["actions"]
+           and not r["spec"]["textures"], [r["gate"], r["spec"]["animation"], r["spec"]["textures"]])
+        bpy.data.actions.remove(other)
+        bpy.data.images.remove(img)
+        # ... while the asset's own action and texture are listed, on the first and on a second run
+        pic = bpy.data.images.new("T_pic", 4, 4)
+        pic.pack()
+        mat = bpy.data.materials.new("T_mat")
+        mat.use_nodes = True
+        tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        tex.image = pic
+        mat.node_tree.links.new(tex.outputs[0], mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+        ob = mesh("anim", box((.1, .1, .1), (0, 0, 0)))
+        ob.data.materials.append(mat)
+        ob.data.uv_layers.new()
+        for f, x in ((1, 0), (10, 1)):
+            ob.location.x = x
+            ob.keyframe_insert("location", frame=f)
+        for o in sc.objects:
+            o.select_set(o == ob)
+        bpy.ops.export_scene.gltf(filepath=glb, use_selection=True)
+        runs = [intake({"source": glb, "keep_scene": True}) for _ in range(2)]
+        got = [(len(r["spec"]["animation"]["actions"]), len(r["spec"]["textures"])) for r in runs]
+        ok("intake_lists_own_data_once", got == [(1, 1), (1, 1)], got)
+        for r in runs:
+            C.remove_scene(bpy.data.scenes[r["scene"]])
+        bpy.data.materials.remove(mat)
+        bpy.data.images.remove(pic)
         ok("intake_scene_none_when_not_kept", intake({"source": glb})["scene"] is None)
     finally:
         for ob in list(sc.objects):
