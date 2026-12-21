@@ -18,7 +18,8 @@ Recipe (schema 1):
 step keys:
     id           unique name; results are kept as ${out.<id>.<key>} for later steps (and across runs in
                  reports/recipe_run.json)
-    script       path relative to production/scripts (blender/…, motion/…)
+    script       path relative to production/scripts (blender/…, motion/…), or a script of this project with the same
+                 run(args) -> dict contract: "${project}/working/scripts/build.py"
     args         dict passed to run(args); args_file (+ args_key: list index or dict key) merges a file's content
     scene        make this scene current before the step (created empty if missing and "create_scene" is true)
     reset_pose   armature: clear its action and pose before the step (exports and samples start from rest)
@@ -143,8 +144,9 @@ def run(args: dict) -> dict:
                     data = data[st["args_key"]]
                 a = {**data, **a}
             a = _resolve(a, ctx)
+            script = os.path.join(SCRIPTS, _resolve(st["script"], ctx))      # an absolute path replaces SCRIPTS
             if args.get("dry_run"):
-                ran.append({"id": st["id"], "script": st["script"], "args": a})
+                ran.append({"id": st["id"], "script": script if "${" in st["script"] else st["script"], "args": a})
                 continue
             if st.get("reset_pose"):
                 rig = bpy.data.objects[_resolve(st["reset_pose"], ctx)]
@@ -153,7 +155,7 @@ def run(args: dict) -> dict:
                 for pb in rig.pose.bones:
                     pb.matrix_basis.identity()
                 bpy.context.scene.frame_set(1)
-            res = runpy.run_path(os.path.join(SCRIPTS, st["script"]))["run"](a)
+            res = runpy.run_path(script)["run"](a)
             ok = bool(res.get("ok", True)) if isinstance(res, dict) else True
             ctx["out"][st["id"]] = _brief(res)
             if ok and st.get("checkpoint"):

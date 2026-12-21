@@ -186,6 +186,20 @@ def run(args: dict) -> dict:
         rail["attach"].append(to("p1", "touch"))
         ok("attach_listed_twice", any("listed twice" in e for e in S.validate(spec(posts + [rail]))["errors"]))
 
+        # parts that collide without a listed joint: a knob whose position in the list is wrong
+        mesh("panel", box((.3, .02, .1), (0, 0, 0)))
+        mesh("screen", box((.1, .01, .05), (0, -.015, 0)))
+        mesh("knob", box((.04, .02, .04), (.05, -.02, 0)))
+        face = [part("panel", None, None), part("screen", None, None, to("panel", "touch")), part("knob", None, None, to("panel", "touch"))]
+        r = measure(spec(face))
+        ok("unlisted_collision", any("into knob, no joint is listed" in p for p in problems(r, "screen"))
+           and r["gate"]["metrics"]["unlisted_overlaps"] == 1, r["gate"])
+        face[2]["attach"] = [to("panel", "touch"), to("screen", "overlap")]
+        ok("listed_collision_allowed", not measure(spec(face))["gate"]["failing"])
+        mesh("knob", box((.04, .02, .04), (.07, -.02, 0)))
+        face[2]["attach"] = to("panel", "touch")
+        ok("neighbours_that_touch_are_fine", not measure(spec(face))["gate"]["failing"])
+
         # print fit: ring (hole radius 5.2 mm) around a pin (radius 5 mm), 1 Blender unit = 1 mm
         def tube(bm, ri=5.2, ro=8.0, h=10.0, n=64):
             from math import cos, sin, tau
@@ -317,6 +331,23 @@ def run(args: dict) -> dict:
         with contextlib.redirect_stdout(io.StringIO()):
             gates(["parts", "--project", proj])
         ok("g1a_fails_on_errors", C.read_json(os.path.join(proj, "reports", "gate-G1a.json"))["status"] == "fail")
+
+        # ------------------------------------------------------------------ recipe step that lives in the project
+        open(os.path.join(proj, "working", "scripts", "build.py"), "w").write(
+            "import bpy\ndef run(args):\n    me = bpy.data.meshes.new(args['name'])\n"
+            "    me.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])\n"
+            "    bpy.context.scene.collection.objects.link(bpy.data.objects.new(args['name'], me))\n"
+            "    return {'ok': True, 'parts': [args['name']]}\n")
+        json.dump({"steps": [
+            {"id": "build", "script": "${project}/working/scripts/build.py", "scene": "T_recipe", "create_scene": True,
+             "args": {"name": "T_tri"}},
+            {"id": "metrics", "script": "blender/mesh_metrics.py", "args": {"target": "${out.build.parts.0}"}}]},
+            open(os.path.join(proj, "working", "recipe.json"), "w"))
+        r = runpy.run_path(os.path.join(SCRIPTS, "blender", "run_recipe.py"))["run"]({"project_dir": proj})
+        ok("recipe_runs_project_script", r["ok"] and len(r["ran"]) == 2 and "T_tri" in bpy.data.scenes["T_recipe"].objects, r)
+        if win:
+            win.scene = sc
+        C.remove_scene(bpy.data.scenes["T_recipe"])
 
         # ------------------------------------------------------------------ intake.py run twice
         glb = os.path.join(tmp, "asset.glb")

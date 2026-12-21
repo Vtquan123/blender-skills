@@ -87,7 +87,7 @@ Gate runner: `production/scripts/validation/gates.py`. Each gate writes `reports
 - After every change append a changelog entry: what the user asked or reported, the cause found, what changed (files, parameters, repo scripts), measured result before → after. Update sections 2 and 6.
 
 **`working/recipe.json` — the rebuild.** The ordered steps (repo script + arguments) that turn `input/` into the deliverables; long arguments sit in `working/*.json` and are referenced (`args_file`, `args_key`). Values flow between steps with placeholders (`${project}`, `${scene_meshes}`, `${out.<step>.<key>}`). `production/scripts/blender/run_recipe.py` replays it in Blender (`from` / `to` / `only` / `dry_run`), writes `reports/recipe_run.json` and prints the external commands (optimize, G6, G7). Keep the recipe current as you work: a step that only exists in a chat cannot be rebuilt.
-- Project specifics are data (recipe, argument files), never edits to repo scripts. Code needed by this model only goes to `working/scripts/` with a changelog note; anything reusable goes into the repo with a test.
+- Project specifics are data (recipe, argument files), never edits to repo scripts. Code needed by this model only goes to `working/scripts/` with a changelog note, as a `run(args) -> dict` script the recipe calls with `${project}/working/scripts/<name>.py`; anything reusable goes into the repo with a test.
 
 
 `state.json` (written by `production/scripts/blender/u3d_common.py`):

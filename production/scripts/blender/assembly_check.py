@@ -14,6 +14,7 @@ args, without a parts list (any mesh, also a single joined one):
 common:
     evaluated     (bool, True)     measure with modifiers applied
 
+Parts that run into each other without a listed joint are reported too.
 Measured per part: gap to every part it is attached to (smallest surface distance), penetration (deepest point of one part inside the
 other; sampled, so it can read a few percent low; needs both closed), size and centre of the world bounding box, floating pieces inside the part. A tolerance or
 size left null is recorded, never judged: the gate becomes needs_review. The gate is also needs_review while the
@@ -412,8 +413,25 @@ def run(args: dict) -> dict:
             if a["to"] in shapes:
                 joint(p, a, sh, shapes[a["to"]], row)
 
+    # every other pair: parts that run into each other although no joint says so
+    listed = {frozenset((p["id"], a["to"])) for p in spec["parts"] for a in p["attach"]}
+    order, clashes = [p["id"] for p in spec["parts"] if p["id"] in shapes], []
+    for i, x in enumerate(order):
+        for y in order[i + 1:]:
+            a, b = shapes[x], shapes[y]
+            if frozenset((x, y)) in listed or (np.minimum(a.mx, b.mx) - np.maximum(a.mn, b.mn)).min() <= noise:
+                continue
+            depth = penetration(a, b)
+            if depth is None:
+                if surface_gap(a, b)[0] <= noise:
+                    unset.append(f"{x} / {y}.penetration")
+            elif depth > noise:
+                clashes.append({"parts": [x, y], "penetration": _r(depth / unit)})
+                if tol["gap"] is not None and depth > tol["gap"] + noise:
+                    rows[x]["problems"].append(f"runs {_r(depth / unit)} {data['unit']} into {y}, no joint is listed")
+
     total = sum(len(s.tris) for s in shapes.values())
-    whole = {"size": _r((mx - mn) / unit), "triangles": total, "problems": []}
+    whole = {"size": _r((mx - mn) / unit), "triangles": total, "unlisted_overlaps": clashes, "problems": []}
     if len(shapes) == len(rows):
         compare(mx - mn, spec["size"], tol["size"], "size", "", whole["problems"])
     if spec["triangles_max"] is None:
@@ -435,6 +453,7 @@ def run(args: dict) -> dict:
             "metrics": {"parts": len(rows), "parts_missing": len(rows) - len(shapes), "triangles": total,
                         "size": whole["size"], "unit": data["unit"], "parts_sha256": sha, "parts_approved": approved,
                         "max_touch_gap": max((j["gap"] for j in joints if j["type"] == "touch"), default=None),
+                        "unlisted_overlaps": len(clashes),
                         "floating_pieces": sum(r.get("floating") or 0 for r in rows.values())},
             "thresholds": {**{f"tolerance.{k}": _r(None if v is None else v / unit) for k, v in tol.items()},
                            "triangles_max": spec["triangles_max"]},

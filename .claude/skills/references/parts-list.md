@@ -36,7 +36,7 @@ project_init.py --from-reference → fill parts.json → gates.py parts → user
 2. **Fill `working/parts.json`** (fields below). A number you cannot read is `null`; ask for it, never guess.
 3. **Check the numbers:** `python3 production/scripts/validation/gates.py parts --project <project>`. It reports duplicate ids, broken attach chains and contradictions, such as two parts that are said to touch while their boxes are 3 cm apart, or an overall size that differs from the sum of the parts.
 4. **Approve:** show the user the list as a table with the open `null` values. After a yes: `gates.py approve --project <project> --gate G1a`. The approval holds for that exact file; an edited list must be checked and approved again.
-5. **Build one part at a time**, each as its own object with the name from `object`. Compare it with the reference after each part, at most 3 fix rounds, then show the user what is left.
+5. **Build one part at a time**, each as its own object with the name from `object`. Keep the code in `working/scripts/` with a `run(args) -> dict` function that reads `parts.json`, and add it to `working/recipe.json` as `"script": "${project}/working/scripts/<name>.py"`, so the model can be rebuilt. Compare it with the reference after each part, at most 3 fix rounds, then show the user what is left.
 6. **Measure the assembly** in Blender:
 
 ```python
@@ -58,7 +58,7 @@ Fix what `failing` lists and measure again. Run it before joining parts into one
 | `budget.triangles` | Maximum for the whole model |
 | `parts[].id`, `.object` | Unique id; name of the mesh object (default: the id) |
 | `parts[].size`, `.center` | World bounding box of the part **as placed** and its middle. Origin = base centre of the model, forward = -Y, up = +Z |
-| `parts[].attach` | `null` for the single root part, otherwise `{"to": <id>, "joint": …}`. A part that meets several others (a rail between two legs) gets a list with **every** contact; the first entry is its parent. A joint that is not listed is not measured |
+| `parts[].attach` | `null` for the single root part, otherwise `{"to": <id>, "joint": …}`. A part that meets several others (a rail between two legs) gets a list with **every** contact; the first entry is its parent. Parts that run into each other without a listed joint fail, so list hidden overlaps too (two rails that meet inside a leg). A missing contact can only be noticed when it is listed |
 
 | `joint` | Passes when |
 |---------|-------------|
