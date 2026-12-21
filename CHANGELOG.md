@@ -9,6 +9,17 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Parts list and assembly check** — for models built from a reference instead of an existing file. Topology metrics
+  look at each surface, so a chair whose legs stop 5 cm below the seat got PASS.
+  - `working/parts.json` (template `production/templates/parts.json`): size, position, parent and joint
+    (`touch` / `overlap` / `clearance`) of every part. `gates.py parts` (gate G1a) finds contradictions between the
+    numbers before anything is modelled; the user approves that exact version of the file.
+  - `production/scripts/blender/assembly_check.py` (gate G2a): gap and penetration per joint, size and position per
+    part, floating pieces, triangle budget. With `objects` it checks any mesh for floating pieces without a list.
+    `null` tolerances are recorded, not judged.
+  - `project_init.py --from-reference IMAGE...` starts such a project (`--source` works as before).
+  - Guide: `references/parts-list.md`. Idea from Kensei's and Semichenko's Blender + Claude guides on X (Nov 2026).
+- `production/tests/run_assembly_tests.py` — 63 checks, no assets needed.
 - **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
   FAIL grades. Paper definitions from Kiln (arXiv 2611.37349, Sec. A.3): NM% (edges with > 2 faces), zero-area
   faces, small loops SL/1k (3–8 vertex boundary components, boundary degree 2), valence irregularity
@@ -35,6 +46,10 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
   T-Rex, Quetzalcoatlus; 12 finished meshes and 2 raw AI meshes). Counts were cross-checked against Blender's
   Select Non-Manifold, and local edits were verified on copies. This led to the profiles, advisory edge flow
   for `print`, the 20-quad minimum, the empty-core warning, and a wider far-geometry warning margin.
+
+### Fixed
+- `intake.py` returned `INTAKE_<name>` even when Blender had named the kept scene `INTAKE_<name>.001` (second run with
+  `keep_scene`), so later recipe steps worked on the scene of the earlier run. It now returns the real name.
 
 ### Changed
 - `retopology`: input cleanup step before shrinkwrap (via `mesh_cleanup.py`, floaters, smoothed guide), partial

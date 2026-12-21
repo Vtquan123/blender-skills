@@ -20,6 +20,7 @@ Run before marking any asset complete. Query scene via Blender MCP when availabl
 - [ ] Hard edges use weighted normals or sharp edges as appropriate
 - [ ] `topology_metrics.py` overall PASS, or WARN with stated reasons (see `topology-metrics.md`)
 - [ ] Non-manifold vertices = 0, zero-area faces = 0, inconsistent normal edges = 0
+- [ ] Made of several parts or pieces: `assembly_check.py` has nothing in `failing` (see `parts-list.md`)
 - [ ] If edited after approval: `local_edit_guard.py mode: verify` PASS (see `local-edit-protocol.md`)
 
 ## UVs

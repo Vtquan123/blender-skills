@@ -75,6 +75,10 @@ source:
 ```
 Step keys: `id`, `script` (relative to `production/scripts`), `args`, `args_file` + `args_key`, `scene` (+ `create_scene`), `reset_pose`, `checkpoint`, `skip`.
 
+## working/parts.json (model built from a reference)
+
+Parts with size, position, parent and joint type, confirmed by the user before modelling. Created by `project_init.py --from-reference`; checked by `gates.py parts` (G1a), measured by `assembly_check.py` (G2a). Fields: `parts-list.md`.
+
 ## plan.yaml (director)
 
 ```yaml

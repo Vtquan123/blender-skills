@@ -193,6 +193,7 @@ When user provides a photo or render to match:
 ```
 1. REFERENCE ANALYSIS  → reference-analysis-template.md (written, before MCP)
 2. BASELINE SCREENSHOT → get_screenshot_of_area_as_image (VIEW_3D)
+   PARTS LIST (measurable objects) → parts.json approved by the user (G1a) before geometry — parts-list.md
 3. CAMERA MATCH        → CAM_* + EMPTY_CamTarget_* before detailing
 4. GEOMETRY TIERS      → silhouette → panel breaks → greebles
 5. MATERIALS           → palette from reference; per-object emissive lights only
@@ -348,6 +349,7 @@ Bracketed stages run only when `plan.yaml` enables them.
 | MCP Tools | `../references/mcp-tools.md` | Before MCP execution |
 | Reference Image Match | `../references/reference-image-match.md` | Photo/concept attached |
 | Reference Analysis | `../references/reference-analysis-template.md` | Before first MCP call |
+| Parts List and Assembly Check | `../references/parts-list.md` | Building a measurable object from a reference; checking for floating parts |
 | Visual Match Validation | `../references/visual-match-checklist.md` | Before delivery |
 | Production Mode | `references/production-mode.md` | Existing asset + output spec |
 | Motion Analysis | `references/motion-analysis.md` | Deciding how any model moves (creature, ball, vehicle, plant, prop) and what to ask |

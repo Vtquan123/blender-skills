@@ -84,3 +84,4 @@ Reference → Scale blockout → Primary volumes → Secondary forms
 | Prop Tiers | `references/prop-tiers.md` | When needed |
 | Kitbash Library | `references/kitbash-library.md` | When needed |
 | Everyday Prop Checklist | `references/everyday-prop-checklist.md` | When needed |
+| Parts list and assembly check | `../references/parts-list.md` | Building from a reference picture or given dimensions; several parts |

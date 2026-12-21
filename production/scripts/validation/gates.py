@@ -2,11 +2,14 @@
 """Gate runner for Production Mode (plain Python 3.9+, outside Blender). Requires PyYAML (pip install pyyaml).
 
     python3 production/scripts/validation/gates.py plan    --project <projects/name>
+    python3 production/scripts/validation/gates.py parts   --project <dir>
     python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a [--note "..."]
     python3 production/scripts/validation/gates.py summary --project <dir>
     python3 production/scripts/validation/gates.py final   --project <dir>
 
 plan    → gate G1: checks output-spec.yaml for the fields the enabled stages need (never fills them in)
+parts   → gate G1a: checks working/parts.json (model built from a reference) before anything is modelled: ids, attach
+          chain, and numbers that contradict each other; the user then approves the list
 approve → records the user's approval on a needs_review gate (approved_by: user + timestamp)
 summary → table of all gate files (used in the report)
 final   → gate G8: input checksums unchanged (input/MANIFEST.json), every enabled stage has a passing or
@@ -25,6 +28,9 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     sys.exit("PyYAML is required: python3 -m pip install pyyaml")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import parts_spec  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CATS = os.path.join(REPO, "production", "presets", "categories")
@@ -85,6 +91,21 @@ def cmd_plan(a):
     gate = {"gate": "G1", "status": "fail" if (missing or conflicts) else "needs_review",
             "metrics": {"required_fields_missing": missing, "strategy_conflicts": conflicts, "family": family},
             "notes": notes + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
+    print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+
+
+def cmd_parts(a):
+    path = os.path.join(a.project, "working", "parts.json")
+    if not os.path.exists(path):
+        sys.exit(f"{path} not found")
+    try:
+        r = parts_spec.validate(parts_spec.load(path))
+    except ValueError as exc:
+        sys.exit(str(exc))
+    gate = {"gate": "G1a", "status": "fail" if r["errors"] else "needs_review",
+            "metrics": {"parts": len(r["parts"]), "errors": r["errors"], "unknown": r["unknown"],
+                        "parts_sha256": sha256(path)},
+            "notes": r["warnings"] + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
 
 
@@ -154,7 +175,7 @@ def cmd_final(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "summary", "final"):
+    for name in ("plan", "parts", "summary", "final"):
         s = sub.add_parser(name)
         s.add_argument("--project", required=True)
     s = sub.add_parser("approve")
@@ -162,7 +183,7 @@ def main(argv=None):
     s.add_argument("--gate", required=True)
     s.add_argument("--note")
     a = ap.parse_args(argv)
-    {"plan": cmd_plan, "approve": cmd_approve, "summary": cmd_summary, "final": cmd_final}[a.cmd](a)
+    {"plan": cmd_plan, "parts": cmd_parts, "approve": cmd_approve, "summary": cmd_summary, "final": cmd_final}[a.cmd](a)
 
 
 if __name__ == "__main__":

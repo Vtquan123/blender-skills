@@ -59,6 +59,8 @@ Grades → severity:
 
 G2 gates only the hard topology metrics (and the soft ones a project sets `*_max` for). The severities above apply to the full topology report, so a G2 pass with a FAIL in its notes (n-gons, say) is still a Major in QA.
 
+If the asset has several parts or loose pieces, run `production/scripts/blender/assembly_check.py`: with `project_dir` when a parts list exists, otherwise with `objects` (`../references/parts-list.md`). A part or piece that floats, or sinks into another where the joint does not allow it → **Blocker**; size or position outside the tolerance → **Major**. Separate pieces that are meant to be loose are not a defect; say so in the verdict.
+
 If the asset was edited after an approval, also run `local_edit_guard.py mode: verify` (`../references/local-edit-protocol.md`). A FAIL there is a **Blocker**: approved geometry changed or the seam is open.
 
 ## Checklists (load as needed)
@@ -116,5 +118,6 @@ If the asset was edited after an approval, also run `local_edit_guard.py mode: v
 | Screenshot Angles | `references/screenshot-angles.md` | When needed |
 | Production Gates | `references/production-gates.md` | Production Mode stages |
 | Topology metrics | `../references/topology-metrics.md` | Every mesh QA |
+| Parts list and assembly check | `../references/parts-list.md` | Asset made of several parts or pieces |
 | Local edit protocol | `../references/local-edit-protocol.md` | Asset edited after approval |
 | Review notes (local viewer, pinned notes → exact vertices, bones, frame) | `references/review-notes.md` | The user reviews a model or clip; feedback on a spot |

@@ -75,6 +75,8 @@ CAM_[Asset]_Hero  +  EMPTY_CamTarget_[Subject]
 
 ## Phase 2 — Geometry Match (Least → Most Detail)
 
+**Objects that could be measured with a ruler** (props, furniture, buildings, vehicles, mechanical parts): write `working/parts.json` and have the user approve it before Tier 1, build one part at a time, and run `assembly_check.py` after Tier 1 and again at the end — `parts-list.md`.
+
 Build in three tiers so the asset stops looking "boxy" early:
 
 ### Tier 1 — Silhouette (blockout)
@@ -196,6 +198,7 @@ blender-director
 | Reference angle wrong | Camera not matched first | TRACK_TO target; match lens and position |
 | Blurry on spacebar | Cycles viewport + low samples | EEVEE preview; motion blur off |
 | Flat grey clay | No lighting / no material contrast | Sun + rim; light/dark panel pair |
+| Parts do not touch (gap under a seat, loose handle) | Sizes guessed from a perspective picture | Parts list with approved numbers, then `assembly_check.py` (`parts-list.md`) |
 | Details float at origin | Parent/position not set | Parent to root; place on hull surface |
 
 ## Good User Prompts

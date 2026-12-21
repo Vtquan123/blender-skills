@@ -18,6 +18,8 @@ Production Mode is the spec-driven pipeline for **existing assets**. It reuses t
 | Deliverables | Export stage | `projects/<name>/output/` |
 | Reports | Gates | `projects/<name>/reports/` (`gate-G*.json`, `report.md`) |
 
+**No source asset, only a reference picture or dimensions:** the same project folder and gates work for a model built from scratch. Start with `project_init.py --from-reference`, which adds `working/parts.json` and turns the intake stage off; gates G1a and G2a replace the comparison with a source mesh (`../../references/parts-list.md`). G2 then reports the silhouette deviation as not measured and stays `needs_review` for the user.
+
 Schemas: `../../references/production-spec.md`. Project scaffolding: `production/scripts/project_init.py`.
 
 ## 2. Execution Modes
@@ -56,6 +58,8 @@ The planner enables stages from **intake facts × output spec**. It never enable
 |------|-------|----------------------------------|------------------|
 | G0 | Intake | File imports; no missing images; units, scale, orientation recorded; weld result | No |
 | G1 | Plan | Required spec fields present; strategy consistent with category | **Yes** |
+| G1a | Parts list (built from a reference) | Ids, attach chain, numbers that contradict each other (`gates.py parts`) | **Yes** |
+| G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |
 | G4a | Deform mesh | Joint loop rules met per joint; budget; silhouette | **Yes** (creatures) |

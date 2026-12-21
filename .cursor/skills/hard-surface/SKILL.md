@@ -159,6 +159,7 @@ Execute via MCP:
 | Boolean deep dive | `references/boolean-workflow.md` | Complex cuts |
 | Greeble library | `references/greeble-patterns.md` | Detail pass |
 | Pipeline | `../references/asset-pipeline.md` | Phase context |
+| Parts list and assembly check | `../references/parts-list.md` | Building from a reference picture or given dimensions; several parts |
 
 ## Style Integration
 

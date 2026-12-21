@@ -17,6 +17,7 @@ docs/BLENDER_MCP_SETUP.md
 
 1. For Blender asset tasks, read **blender-director** first for complex work
 2. **If user attaches a reference image:** read `references/reference-image-match.md` and complete Reference Analysis before MCP execution
+   - Measurable objects (props, buildings, vehicles): approved `working/parts.json` before modelling, `assembly_check.py` after (`references/parts-list.md`)
 3. **Check Blender MCP** — if connected, execute via MCP; never narrate UI steps
 4. Read MCP tool schemas before calling (see `references/mcp-tools.md`; official Blender MCP tool names, community mapping)
 5. Follow universal pipeline in `references/asset-pipeline.md`

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "notes": "EXAMPLE (a stool): replace every value. Guide: .claude/skills/references/parts-list.md. size = bounding box [x, y, z] of the part as placed, center = its middle, origin = base centre of the model, forward = -Y. null = not known yet: ask, do not guess. joint: touch | overlap (optional depth) | clearance (gap required).",
+  "asset": "stool",
+  "unit": "cm",
+  "blender_unit_m": 1.0,
+  "references": [],
+  "size": [40, 40, 45],
+  "tolerance": {"size": 0.2, "position": 0.2, "gap": 0.05},
+  "budget": {"triangles": 2000},
+  "parts": [
+    {"id": "seat", "object": "SM_Stool_Seat", "size": [40, 40, 5], "center": [0, 0, 42.5], "color": "#B5834A", "attach": null},
+    {"id": "leg_fl", "object": "SM_Stool_Leg_FL", "size": [4, 4, 40], "center": [-16, -16, 20], "color": "#8A5A2B", "attach": {"to": "seat", "joint": "touch"}},
+    {"id": "leg_fr", "object": "SM_Stool_Leg_FR", "size": [4, 4, 40], "center": [16, -16, 20], "color": "#8A5A2B", "attach": {"to": "seat", "joint": "touch"}},
+    {"id": "leg_bl", "object": "SM_Stool_Leg_BL", "size": [4, 4, 40], "center": [-16, 16, 20], "color": "#8A5A2B", "attach": {"to": "seat", "joint": "touch"}},
+    {"id": "leg_br", "object": "SM_Stool_Leg_BR", "size": [4, 4, 40], "center": [16, 16, 20], "color": "#8A5A2B", "attach": {"to": "seat", "joint": "touch"}}
+  ]
+}
