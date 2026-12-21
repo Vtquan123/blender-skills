@@ -46,7 +46,7 @@ r = runpy.run_path("<repo>/production/scripts/blender/photo_measure.py")["run"](
 3. Open `reports/img/photo-measure.png`: the orange box must lie on the object. If it does not, a mark or its label is wrong.
 4. Copy sizes into `parts.json` with a tolerance no smaller than `plus_minus` (about one standard deviation). When `reliable` is false, treat the size as unknown and ask.
 
-Limits: 24 rendered test views (450–700 px objects, marks 2 px off) gave errors of about 1 cm on a 60 x 54 cm box, at worst 3 cm, always within twice the reported `plus_minus`. Nearly frontal views, cropped photos (the optical centre moves) and strong lens distortion make it worse. Hidden sides and depth inside the object stay unknown.
+Limits: 24 rendered test views (900 x 900 px pictures, marks about 2 px off) gave errors of about 1 cm on a 60 x 54 cm box, at worst 3 cm, all within twice the reported `plus_minus`. Phone photos have not been tested yet. Nearly frontal views, cropped photos (the optical centre moves) and strong lens distortion make it worse. Hidden sides and depth inside the object stay unknown.
 
 ## Workflow
 
