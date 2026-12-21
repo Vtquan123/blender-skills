@@ -108,7 +108,7 @@ def run(args: dict) -> dict:
         has("loop", lambda d: (d["parts"][1]["attach"].update(to="leg_fr"), d["parts"][2]["attach"].update(to="leg_fl")),
             "never reaches the root")
         has("two_roots", lambda d: d["parts"][1].update(attach=None), "exactly one root")
-        has("unknown_parent", lambda d: d["parts"][1]["attach"].update(to="nope"), "unknown part 'nope'")
+        has("unknown_parent", lambda d: d["parts"][1].update(attach=[to("seat", "touch"), to("nope", "touch")]), "unknown part 'nope'")
         has("duplicate_id", lambda d: d["parts"][1].update(id="seat"), "duplicate id")
         has("shared_object", lambda d: d["parts"][1].update(object="SM_Stool_Seat"), "already belongs")
         has("attach_missing", lambda d: d["parts"][1].pop("attach"), "attach is missing")
@@ -136,18 +136,18 @@ def run(args: dict) -> dict:
         mesh("seat", box((.45, .45, .04), (0, 0, .45)))
         mesh("leg", box((.04, .04, .43), (.2, .2, .215)))
         r = measure(spec([seat, leg]))
-        ok("touch_ok", r["ok"] and not r["gate"]["failing"] and near(r["parts"]["leg"]["joint"]["gap"], 0), r)
+        ok("touch_ok", r["ok"] and not r["gate"]["failing"] and near(r["parts"]["leg"]["joints"][0]["gap"], 0), r)
         ok("not_approved_needs_review", r["status"] == "needs_review", r["gate"]["notes"])
         mesh("leg", box((.04, .04, .38), (.2, .2, .19)))
         r = measure(spec([seat, leg]))
-        ok("leg_floats_50mm", r["status"] == "fail" and near(r["parts"]["leg"]["joint"]["gap"], 50)
+        ok("leg_floats_50mm", r["status"] == "fail" and near(r["parts"]["leg"]["joints"][0]["gap"], 50)
            and any("floats" in p for p in problems(r, "leg")), problems(r, "leg"))
         ok("size_and_position_reported", any("size.Z 380" in p for p in problems(r, "leg"))
            and any("center.Z 190" in p for p in problems(r, "leg")), problems(r, "leg"))
         mesh("leg", box((.04, .04, .43), (.2, .2, .235)))
         r = measure(spec([seat, leg]))
         ok("leg_sinks_20mm", any("sinks" in p for p in problems(r, "leg"))
-           and near(r["parts"]["leg"]["joint"]["penetration"], 20, 0.5), r["parts"]["leg"])
+           and near(r["parts"]["leg"]["joints"][0]["penetration"], 20, 0.5), r["parts"]["leg"])
 
         # crossed bars: closest points lie on two edges / surfaces cross without any vertex inside
         rot = Matrix.Rotation(0.7854, 4, "X")
@@ -155,12 +155,12 @@ def run(args: dict) -> dict:
         mesh("b", box((.1, 1, .1), (0, 0, .5), Matrix.Rotation(0.7854, 4, "Y")))
         bars = [part("a", [None] * 3, [None] * 3), part("b", [None] * 3, [None] * 3, to("a", "touch"))]
         r = measure(spec(bars))
-        ok("edge_to_edge_gap", near(r["parts"]["b"]["joint"]["gap"], 500 - 2 * 70.711, 0.05), r["parts"]["b"])
+        ok("edge_to_edge_gap", near(r["parts"]["b"]["joints"][0]["gap"], 500 - 2 * 70.711, 0.05), r["parts"]["b"])
         mesh("a", box((1, .1, .1), (0, 0, 0)))
         mesh("b", box((.1, 1, .1), (0, 0, .05)))
         bars[1]["attach"] = to("a", "overlap", depth=40)
         r = measure(spec(bars))
-        ok("crossed_bars_overlap", not r["gate"]["failing"] and near(r["parts"]["b"]["joint"]["penetration"], 50, 1.5), r["parts"]["b"])   # sampled
+        ok("crossed_bars_overlap", not r["gate"]["failing"] and near(r["parts"]["b"]["joints"][0]["penetration"], 50, 1.5), r["parts"]["b"])   # sampled
         mesh("b", box((.1, 1, .1), (0, 0, .09)))
         ok("overlap_too_shallow", any("instead of at least" in p for p in problems(measure(spec(bars)), "b")))
         mesh("b", box((.1, 1, .1), (0, 0, .1)))
@@ -170,6 +170,21 @@ def run(args: dict) -> dict:
         mesh("b", box((.02, .02, .02), (0, 0, 0)))
         bars[1]["attach"] = to("a", "touch")
         ok("part_buried_inside", any("sinks" in p for p in problems(measure(spec(bars)), "b")))
+
+        # a rail between two posts: a small gap at the far end is inside the size tolerance, only the joint shows it
+        mesh("p1", box((.04, .04, .4), (-.2, 0, .2)))
+        mesh("p2", box((.04, .04, .4), (.2, 0, .2)))
+        mesh("rail", box((.3597, .02, .05), (-.00015, 0, .2)))
+        posts = [part("p1", [40, 40, 400], [-200, 0, 200]), part("p2", None, None, to("rail", "touch"))]
+        rail = part("rail", [360, 20, 50], [0, 0, 200], to("p1", "touch"))
+        ok("two_joints_far_end", problems(measure(spec(posts + [rail])), "p2") == ["floats 0.3 mm from rail"])
+        posts[1]["attach"] = to("p1", "clearance", gap=360)
+        rail["attach"] = [to("p1", "touch"), to("p2", "touch")]
+        r = measure(spec(posts + [rail]))
+        ok("attach_list", problems(r, "rail") == ["floats 0.3 mm from p2"] and len(r["parts"]["rail"]["joints"]) == 2,
+           r["parts"]["rail"])
+        rail["attach"].append(to("p1", "touch"))
+        ok("attach_listed_twice", any("listed twice" in e for e in S.validate(spec(posts + [rail]))["errors"]))
 
         # print fit: ring (hole radius 5.2 mm) around a pin (radius 5 mm), 1 Blender unit = 1 mm
         def tube(bm, ri=5.2, ro=8.0, h=10.0, n=64):
@@ -190,7 +205,7 @@ def run(args: dict) -> dict:
         mesh("ring", tube)
         mesh("pin", pin(5.0))
         r = measure(fit)
-        ok("clearance_ok", not r["gate"]["failing"] and near(r["parts"]["pin"]["joint"]["gap"], 0.2, 0.011), r["parts"]["pin"])
+        ok("clearance_ok", not r["gate"]["failing"] and near(r["parts"]["pin"]["joints"][0]["gap"], 0.2, 0.011), r["parts"]["pin"])
         mesh("pin", pin(5.1))
         ok("clearance_too_tight", any("clearance to ring" in p for p in problems(measure(fit), "pin")))
         mesh("pin", pin(5.0, 0.5))
@@ -220,19 +235,19 @@ def run(args: dict) -> dict:
         mesh("leg", box((.04, .04, .43), (.2, .2, .235)))
         r = measure(spec([seat, leg]))
         ok("uv_split_mesh_counts_as_closed", r["parts"]["seat"]["closed"] and r["parts"]["seat"]["shells"] == 1
-           and r["parts"]["leg"]["joint"]["penetration"], r["parts"])
+           and r["parts"]["leg"]["joints"][0]["penetration"], r["parts"])
         mesh("seat", lambda bm: bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=.225,
                                                       matrix=Matrix.Translation((0, 0, .43))))
         mesh("leg", box((.04, .04, .43), (.2, .2, .215)))
         r = measure(spec([part("seat", None, None), leg]))
-        ok("open_mesh_not_judged", r["parts"]["leg"]["joint"]["penetration"] is None and not r["gate"]["failing"]
+        ok("open_mesh_not_judged", r["parts"]["leg"]["joints"][0]["penetration"] is None and not r["gate"]["failing"]
            and "leg.penetration" in " ".join(r["gate"]["notes"]), r["gate"])
 
         plane = lambda m: lambda bm: bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=.5, matrix=m)
         mesh("a", plane(Matrix()))
         mesh("b", plane(Matrix.Translation((.1, 0, .1)) @ Matrix.Rotation(1.5708, 4, "X") @ Matrix.Scale(.5, 4)))
         r = measure(spec([part("a", None, None), part("b", None, None, to("a", "overlap"))]))
-        ok("open_surfaces_that_cross", r["parts"]["b"]["joint"]["gap"] == 0 and not r["gate"]["failing"], r["parts"]["b"])
+        ok("open_surfaces_that_cross", r["parts"]["b"]["joints"][0]["gap"] == 0 and not r["gate"]["failing"], r["parts"]["b"])
 
         # ------------------------------------------------------------------ gate logic
         mesh("seat", box((.45, .45, .04), (0, 0, .45)))

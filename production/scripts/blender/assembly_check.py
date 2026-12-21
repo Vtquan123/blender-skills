@@ -14,7 +14,7 @@ args, without a parts list (any mesh, also a single joined one):
 common:
     evaluated     (bool, True)     measure with modifiers applied
 
-Measured per part: gap to its parent (smallest surface distance), penetration (deepest point of one part inside the
+Measured per part: gap to every part it is attached to (smallest surface distance), penetration (deepest point of one part inside the
 other; sampled, so it can read a few percent low; needs both closed), size and centre of the world bounding box, floating pieces inside the part. A tolerance or
 size left null is recorded, never judged: the gate becomes needs_review. The gate is also needs_review while the
 parts list in use was not approved (gate G1a, same file contents).
@@ -359,6 +359,41 @@ def run(args: dict) -> dict:
             elif limit is not None and abs(values[i] - want) > limit + noise:
                 problems.append(f"{key}.{S.AXES[i]} {_r(values[i] / unit)} instead of {_r(want / unit)} {data['unit']}")
 
+    def joint(p, a, sh, other, row):
+        """Measure one joint and judge it by its type."""
+        depth = penetration(sh, other)
+        gap, exact = (0.0, True) if depth and depth > noise else surface_gap(sh, other)
+        j = {"to": a["to"], "type": a["joint"], "gap": _r(gap / unit),
+             "penetration": _r(None if depth is None else depth / unit)}
+        row["joints"].append(j)
+        if not exact:
+            j["approximate"] = True
+            notes.append(f"{p['id']}: dense meshes, gap measured from vertices only (never too small)")
+        if depth is None:
+            notes.append(f"{p['id']} -> {a['to']}: a part is not closed, penetration not measured")
+            if a["joint"] != "overlap" or a["depth"] or gap > noise:
+                unset.append(f"{p['id']}.penetration")
+        u = data["unit"]
+        if a["joint"] == "touch":
+            if tol["gap"] is not None and gap > tol["gap"] + noise:
+                row["problems"].append(f"floats {_r(gap / unit)} {u} from {a['to']}")
+            if tol["gap"] is not None and depth is not None and depth > tol["gap"] + noise:
+                row["problems"].append(f"sinks {_r(depth / unit)} {u} into {a['to']}, joint is touch")
+        elif a["joint"] == "clearance":
+            if depth is not None and depth > noise:
+                row["problems"].append(f"sinks {_r(depth / unit)} {u} into {a['to']}, clearance is {_r((a['gap'] or 0) / unit)}")
+            elif a["gap"] is None:
+                unset.append(f"{p['id']}.attach.gap")
+            elif tol["gap"] is not None and abs(gap - a["gap"]) > tol["gap"] + noise:
+                row["problems"].append(f"clearance to {a['to']} is {_r(gap / unit)} instead of {_r(a['gap'] / unit)} {u}")
+        else:
+            if gap > noise and depth is not None:
+                row["problems"].append(f"floats {_r(gap / unit)} {u} from {a['to']}, joint is overlap")
+            elif depth is not None and depth <= noise:
+                row["problems"].append(f"only touches {a['to']}, joint is overlap")
+            elif depth is not None and a["depth"] and depth < a["depth"] - (tol["gap"] or 0) - noise:
+                row["problems"].append(f"overlaps {a['to']} by {_r(depth / unit)} instead of at least {_r(a['depth'] / unit)} {u}")
+
     for p in spec["parts"]:
         row, sh = rows[p["id"]], shapes.get(p["id"])
         if sh is None:
@@ -372,41 +407,10 @@ def run(args: dict) -> dict:
             unset.append(f"{p['id']}.floating")
         compare(sh.mx - sh.mn, p["size"], tol["size"], "size", p["id"] + ".", bad)
         compare((sh.mx + sh.mn) / 2, p["center"], tol["position"], "center", p["id"] + ".", bad)
-        a = p["attach"]
-        if not a or a["to"] not in shapes:
-            continue
-        other = shapes[a["to"]]
-        depth = penetration(sh, other)
-        gap, exact = (0.0, True) if depth and depth > noise else surface_gap(sh, other)
-        row["joint"] = {"to": a["to"], "type": a["joint"], "gap": _r(gap / unit),
-                        "penetration": _r(None if depth is None else depth / unit)}
-        if not exact:
-            row["joint"]["approximate"] = True
-            notes.append(f"{p['id']}: dense meshes, gap measured from vertices only (never too small)")
-        if depth is None:
-            notes.append(f"{p['id']} -> {a['to']}: a part is not closed, penetration not measured")
-            if a["joint"] != "overlap" or a["depth"] or gap > noise:
-                unset.append(f"{p['id']}.penetration")
-        u = data["unit"]
-        if a["joint"] == "touch":
-            if tol["gap"] is not None and gap > tol["gap"] + noise:
-                bad.append(f"floats {_r(gap / unit)} {u} from {a['to']}")
-            if tol["gap"] is not None and depth is not None and depth > tol["gap"] + noise:
-                bad.append(f"sinks {_r(depth / unit)} {u} into {a['to']}, joint is touch")
-        elif a["joint"] == "clearance":
-            if depth is not None and depth > noise:
-                bad.append(f"sinks {_r(depth / unit)} {u} into {a['to']}, clearance is {_r((a['gap'] or 0) / unit)}")
-            elif a["gap"] is None:
-                unset.append(f"{p['id']}.attach.gap")
-            elif tol["gap"] is not None and abs(gap - a["gap"]) > tol["gap"] + noise:
-                bad.append(f"clearance to {a['to']} is {_r(gap / unit)} instead of {_r(a['gap'] / unit)} {u}")
-        else:
-            if gap > noise and depth is not None:
-                bad.append(f"floats {_r(gap / unit)} {u} from {a['to']}, joint is overlap")
-            elif depth is not None and depth <= noise:
-                bad.append(f"only touches {a['to']}, joint is overlap")
-            elif depth is not None and a["depth"] and depth < a["depth"] - (tol["gap"] or 0) - noise:
-                bad.append(f"overlaps {a['to']} by {_r(depth / unit)} instead of at least {_r(a['depth'] / unit)} {u}")
+        row["joints"] = []
+        for a in p["attach"]:
+            if a["to"] in shapes:
+                joint(p, a, sh, shapes[a["to"]], row)
 
     total = sum(len(s.tris) for s in shapes.values())
     whole = {"size": _r((mx - mn) / unit), "triangles": total, "problems": []}
@@ -426,7 +430,7 @@ def run(args: dict) -> dict:
     if unset:
         notes.append("not decided in parts.json or not measurable, recorded only: " + ", ".join(unset))
     status = "fail" if fails else "needs_review" if unset or not approved else "pass"
-    joints = [r["joint"] for r in rows.values() if "joint" in r]
+    joints = [j for r in rows.values() for j in r.get("joints", [])]
     gate = {"gate": "G2a", "status": status,
             "metrics": {"parts": len(rows), "parts_missing": len(rows) - len(shapes), "triangles": total,
                         "size": whole["size"], "unit": data["unit"], "parts_sha256": sha, "parts_approved": approved,

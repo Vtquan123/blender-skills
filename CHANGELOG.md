@@ -19,7 +19,7 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
     `null` tolerances are recorded, not judged.
   - `project_init.py --from-reference IMAGE...` starts such a project (`--source` works as before).
   - Guide: `references/parts-list.md`. Idea from Kensei's and Semichenko's Blender + Claude guides on X (Nov 2026).
-- `production/tests/run_assembly_tests.py` — 65 checks, no assets needed.
+- `production/tests/run_assembly_tests.py` — 68 checks, no assets needed.
 - **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
   FAIL grades. Paper definitions from Kiln (arXiv 2611.37349, Sec. A.3): NM% (edges with > 2 faces), zero-area
   faces, small loops SL/1k (3–8 vertex boundary components, boundary degree 2), valence irregularity

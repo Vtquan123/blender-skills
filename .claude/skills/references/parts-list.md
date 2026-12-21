@@ -58,7 +58,7 @@ Fix what `failing` lists and measure again. Run it before joining parts into one
 | `budget.triangles` | Maximum for the whole model |
 | `parts[].id`, `.object` | Unique id; name of the mesh object (default: the id) |
 | `parts[].size`, `.center` | World bounding box of the part **as placed** and its middle. Origin = base centre of the model, forward = -Y, up = +Z |
-| `parts[].attach` | `null` for the single root part, otherwise `{"to": <id>, "joint": …}` |
+| `parts[].attach` | `null` for the single root part, otherwise `{"to": <id>, "joint": …}`. A part that meets several others (a rail between two legs) gets a list with **every** contact; the first entry is its parent. A joint that is not listed is not measured |
 
 | `joint` | Passes when |
 |---------|-------------|

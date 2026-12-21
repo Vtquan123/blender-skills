@@ -119,40 +119,43 @@ def validate(data):
             err(f"{pid}: object {obj!r} already belongs to {objects[obj]} (one mesh object per part)")
         objects[obj] = pid
         q = {"id": pid, "object": obj, "size": vec(p.get("size"), f"{pid}.size", 0),
-             "center": vec(p.get("center"), f"{pid}.center"), "attach": None}
+             "center": vec(p.get("center"), f"{pid}.center"), "attach": []}       # first entry = parent
         if "attach" not in p:
             err(f"{pid}: attach is missing (use null only for the root part)")
-        a = p.get("attach")
-        if a is not None:
+        given = p.get("attach")
+        for a in given if isinstance(given, list) else [] if given is None else [given]:
             if not isinstance(a, dict) or not isinstance(a.get("to"), str) or a.get("joint") not in JOINTS:
                 err(f'{pid}.attach: expected {{"to": <part id>, "joint": {" | ".join(JOINTS)}}}, got {a!r}')
-            else:
-                q["attach"] = {"to": a["to"], "joint": a["joint"], "gap": None, "depth": None}
-                if a["joint"] == "clearance":
-                    q["attach"]["gap"] = length(a.get("gap"), f"{pid}.attach.gap", 0, True)
-                elif a.get("gap") is not None:
-                    err(f"{pid}.attach.gap is only for joint clearance")
-                if a.get("depth") is not None:
-                    if a["joint"] == "overlap":
-                        q["attach"]["depth"] = length(a["depth"], f"{pid}.attach.depth", 0, True)
-                    else:
-                        err(f"{pid}.attach.depth is only for joint overlap")
+                continue
+            if a["to"] in [x["to"] for x in q["attach"]]:
+                err(f"{pid}.attach: {a['to']} is listed twice")
+                continue
+            c = {"to": a["to"], "joint": a["joint"], "gap": None, "depth": None}
+            if a["joint"] == "clearance":
+                c["gap"] = length(a.get("gap"), f"{pid}.attach.gap", 0, True)
+            elif a.get("gap") is not None:
+                err(f"{pid}.attach.gap is only for joint clearance")
+            if a.get("depth") is not None:
+                if a["joint"] == "overlap":
+                    c["depth"] = length(a["depth"], f"{pid}.attach.depth", 0, True)
+                else:
+                    err(f"{pid}.attach.depth is only for joint overlap")
+            q["attach"].append(c)
         ids[pid] = q
     out["parts"] = list(ids.values())
 
     for q in out["parts"]:
-        a = q["attach"]
-        if a and a["to"] not in ids:
+        for a in (a for a in q["attach"] if a["to"] not in ids):
             err(f"{q['id']}: attached to unknown part {a['to']!r}")
     if out["errors"]:
         return out
-    roots = [q["id"] for q in out["parts"] if q["attach"] is None]
+    roots = [q["id"] for q in out["parts"] if not q["attach"]]
     if len(roots) != 1:
         err(f"exactly one root part (attach: null) expected, found {len(roots)}: {roots}")
     for q in out["parts"]:
         seen, cur = {q["id"]}, q
         while cur["attach"]:
-            cur = ids[cur["attach"]["to"]]
+            cur = ids[cur["attach"][0]["to"]]
             if cur["id"] in seen:
                 err(f"{q['id']}: attach chain is a loop and never reaches the root")
                 break
@@ -176,9 +179,8 @@ def _check_numbers(out, ids, to_unit, unit):
         elif value > tol + EPS:
             out["errors"].append(msg)
 
-    for q in out["parts"]:
-        a = q["attach"]
-        ba, bb = part_box(q), part_box(ids[a["to"]]) if a else None
+    for q, a in ((q, a) for q in out["parts"] for a in q["attach"]):
+        ba, bb = part_box(q), part_box(ids[a["to"]])
         if not (ba and bb):
             continue
         gap, name = box_gap(ba, bb), f"{q['id']} -> {a['to']}"

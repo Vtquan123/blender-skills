@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "notes": "EXAMPLE (a stool): replace every value. Guide: .claude/skills/references/parts-list.md. size = bounding box [x, y, z] of the part as placed, center = its middle, origin = base centre of the model, forward = -Y. null = not known yet: ask, do not guess. joint: touch | overlap (optional depth) | clearance (gap required).",
+  "notes": "EXAMPLE (a stool): replace every value. Guide: .claude/skills/references/parts-list.md. size = bounding box [x, y, z] of the part as placed, center = its middle, origin = base centre of the model, forward = -Y. null = not known yet: ask, do not guess. joint: touch | overlap (optional depth) | clearance (gap required). A part that meets several others: attach is a list, parent first.",
   "asset": "stool",
   "unit": "cm",
   "blender_unit_m": 1.0,
