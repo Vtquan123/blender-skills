@@ -7,6 +7,7 @@ Run after geometry, materials, lighting, and grading when a **reference image** 
 ## Comparison Method
 
 1. Place reference image beside viewport screenshot (same camera angle).
+   Run `reference_compare.py` first and use its `iou` and `gaps` for silhouette and proportions (`reference-image-match.md` Phase 6).
 2. Rate each category: **Match** / **Close** / **Miss**
 3. For each **Miss**, add one actionable fix to the gap list.
 4. Re-run after fixes (max 3 iterations).

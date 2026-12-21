@@ -21,6 +21,13 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
   - `run_recipe.py` steps can call scripts of the project (`${project}/working/scripts/<name>.py`), so a model built
     from a reference can be rebuilt from its recipe.
   - Guide: `references/parts-list.md`. Idea from Kensei's and Semichenko's Blender + Claude guides on X (Nov 2026).
+- **Sizes from one photo** — `production/scripts/blender/photo_measure.py`: width, depth and height of a box-shaped
+  object from marked edges and one real size, with uncertainty; positions and circles on its faces; the camera of the
+  photo for matching renders. Numpy only, no OpenCV.
+- **Outline comparison** — `production/scripts/blender/reference_compare.py`: silhouette overlap, proportions and the
+  largest gaps (in cm on flat views) between model and reference, without rendering.
+- `reference-image-match.md`: the builder no longer grades its own work; rules for an independent critic.
+- `production/tests/run_photo_tests.py` — 26 checks, no assets needed.
 - `production/tests/run_assembly_tests.py` — 72 checks, no assets needed.
 - **Topology metrics** — `production/scripts/blender/topology_metrics.py`: measured topology gate with PASS / WARN /
   FAIL grades. Paper definitions from Kiln (arXiv 2611.37349, Sec. A.3): NM% (edges with > 2 faces), zero-area
