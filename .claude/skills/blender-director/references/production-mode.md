@@ -18,6 +18,8 @@ Production Mode is the spec-driven pipeline for **existing assets**. It reuses t
 | Deliverables | Export stage | `projects/<name>/output/` |
 | Reports | Gates | `projects/<name>/reports/` (`gate-G*.json`, `report.md`) |
 
+**No source asset, only a reference picture or dimensions:** the same project folder and gates work for a model built from scratch. Start with `project_init.py --from-reference`, which adds `working/parts.json` and turns the intake stage off; gates G1a and G2a replace the comparison with a source mesh (`../../references/parts-list.md`). G2 then reports the silhouette deviation as not measured and stays `needs_review` for the user.
+
 Schemas: `../../references/production-spec.md`. Project scaffolding: `production/scripts/project_init.py`.
 
 ## 2. Execution Modes
@@ -56,6 +58,8 @@ The planner enables stages from **intake facts × output spec**. It never enable
 |------|-------|----------------------------------|------------------|
 | G0 | Intake | File imports; no missing images; units, scale, orientation recorded; weld result | No |
 | G1 | Plan | Required spec fields present; strategy consistent with category | **Yes** |
+| G1a | Parts list (built from a reference) | Ids, attach chain, numbers that contradict each other (`gates.py parts`) | **Yes** |
+| G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |
 | G4a | Deform mesh | Joint loop rules met per joint; budget; silhouette | **Yes** (creatures) |
@@ -83,7 +87,7 @@ Gate runner: `production/scripts/validation/gates.py`. Each gate writes `reports
 - After every change append a changelog entry: what the user asked or reported, the cause found, what changed (files, parameters, repo scripts), measured result before → after. Update sections 2 and 6.
 
 **`working/recipe.json` — the rebuild.** The ordered steps (repo script + arguments) that turn `input/` into the deliverables; long arguments sit in `working/*.json` and are referenced (`args_file`, `args_key`). Values flow between steps with placeholders (`${project}`, `${scene_meshes}`, `${out.<step>.<key>}`). `production/scripts/blender/run_recipe.py` replays it in Blender (`from` / `to` / `only` / `dry_run`), writes `reports/recipe_run.json` and prints the external commands (optimize, G6, G7). Keep the recipe current as you work: a step that only exists in a chat cannot be rebuilt.
-- Project specifics are data (recipe, argument files), never edits to repo scripts. Code needed by this model only goes to `working/scripts/` with a changelog note; anything reusable goes into the repo with a test.
+- Project specifics are data (recipe, argument files), never edits to repo scripts. Code needed by this model only goes to `working/scripts/` with a changelog note, as a `run(args) -> dict` script the recipe calls with `${project}/working/scripts/<name>.py`; anything reusable goes into the repo with a test.
 
 
 `state.json` (written by `production/scripts/blender/u3d_common.py`):

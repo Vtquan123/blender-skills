@@ -14,7 +14,7 @@
 | STL / PLY | `bpy.ops.wm.stl_import` / `bpy.ops.wm.ply_import` | Usually no UV, no materials |
 | .blend | `bpy.data.libraries.load` (append into temp scene) | Never open over the user's file |
 
-Import into `bpy.data.scenes.new("INTAKE_<name>")` and switch the window to it; switch back and delete it at the end.
+Import into `bpy.data.scenes.new("INTAKE_<name>")` and switch the window to it; switch back and delete it at the end. When the scene is kept, use the `scene` name that `intake.py` returns: a second run gets `INTAKE_<name>.001`.
 
 ## UV-Seam Split (common with GLB)
 

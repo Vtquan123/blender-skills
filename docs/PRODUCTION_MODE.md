@@ -30,6 +30,15 @@ Edit `output-spec.yaml` (or let the agent ask you): target devices, triangle/tex
 
 Then ask the agent: *"Run Production Mode on ~/3d-production/projects/calico_cat"*.
 
+### Starting from a picture instead of a model
+
+```bash
+python3 production/scripts/project_init.py --workspace ~/3d-production --name stool \
+    --from-reference ~/refs/side.png ~/refs/front.png
+```
+
+The agent fills `working/parts.json` (each part with size, position, parent and joint type) and shows it to you **before modelling anything** (gate G1a). After you approve it, it builds part by part and measures the result against the list: gaps, parts sinking into each other, sizes, floating pieces (gate G2a). Flat front/side/top views work; from a perspective picture the agent has to ask you for dimensions. Meant for objects you could measure with a ruler, not for characters or animals. Details: [`parts-list.md`](../.claude/skills/references/parts-list.md).
+
 ## 3. What Happens
 
 ```
@@ -62,6 +71,7 @@ Category presets (`production/presets/categories/`) are only starting values; wh
 | When | You are asked |
 |------|---------------|
 | After analysis | Only what the measurement cannot settle: how it should move (when two archetypes score close), which end is the front, whether to cut fused parts (wheels, lid) so they can move, where a hinge is, which clips — each question shows the measurement and a recommended answer; answers are kept in `plan.yaml → decisions` |
+| G1a (built from a picture) | Approve the parts list: sizes, positions, how parts join |
 | G1 | Approve the plan (stages, budgets, clips) |
 | Joint placement / G4a | Approve the skeleton and the wireframe at each joint (`reports/img/G4a_*.png`) |
 | G4c | Approve the range-of-motion results (`reports/rom.json`, contact sheet) |

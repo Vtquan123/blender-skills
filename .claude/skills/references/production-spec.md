@@ -73,7 +73,11 @@ source:
    {"id": "export", "script": "blender/export_glb.py", "reset_pose": "${out.rig.rig}", "args": {"filepath": "${project}/output/model.master.glb"}, "checkpoint": "checkpoints/06_animation.blend"}],
  "external": [{"id": "G6", "cmd": "node production/scripts/node/validate_gltf.mjs --in ${project}/output/model.glb --gate ${project}/reports/gate-G6.json"}]}
 ```
-Step keys: `id`, `script` (relative to `production/scripts`), `args`, `args_file` + `args_key`, `scene` (+ `create_scene`), `reset_pose`, `checkpoint`, `skip`.
+Step keys: `id`, `script` (relative to `production/scripts`, or `${project}/working/scripts/<name>.py`), `args`, `args_file` + `args_key`, `scene` (+ `create_scene`), `reset_pose`, `checkpoint`, `skip`.
+
+## working/parts.json (model built from a reference)
+
+Parts with size, position, parent and joint type, confirmed by the user before modelling. Created by `project_init.py --from-reference`; checked by `gates.py parts` (G1a), measured by `assembly_check.py` (G2a). Fields: `parts-list.md`.
 
 ## plan.yaml (director)
 

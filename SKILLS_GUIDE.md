@@ -255,6 +255,7 @@ blender-director (ANALYZE → PLAN → PRODUCTION → EXPORT)
 | Universal Pipeline | `.claude/skills/references/asset-pipeline.md` |
 | Reference Image Match | `.claude/skills/references/reference-image-match.md` |
 | Reference Analysis Template | `.claude/skills/references/reference-analysis-template.md` |
+| Parts List and Assembly Check | `.claude/skills/references/parts-list.md` |
 | Visual Match Checklist | `.claude/skills/references/visual-match-checklist.md` |
 | MCP Integration | `.claude/skills/references/mcp-integration.md` |
 | Naming Conventions | `.claude/skills/references/naming-conventions.md` |

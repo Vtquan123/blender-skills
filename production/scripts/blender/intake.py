@@ -7,10 +7,11 @@ args:
     project_dir   (str, optional)  project folder; when given, reports + checkpoint + state are written
     weld_distance (float, 1e-5)    weld distance for the topology check on a COPY
     keep_scene    (bool, False)    keep the INTAKE_ scene (e.g. to take screenshots); remove it later with
-                                   u3d_common.remove_scene(bpy.data.scenes["INTAKE_<name>"])
+                                   u3d_common.remove_scene(bpy.data.scenes[result["scene"]])
     save_checkpoint (bool, True)   save checkpoints/01_intake.blend (requires project_dir and keep_scene)
 
-returns: dict with ok, spec (input-spec content), gate (G0 json), paths written
+returns: dict with ok, spec (input-spec content), gate (G0 json), paths written, scene (real name of the kept scene:
+         Blender adds .001 when an INTAKE_ scene from an earlier run is still in the file)
 """
 import importlib.util
 import os
@@ -82,9 +83,37 @@ def _materials(meshes):
     return out
 
 
-def _textures():
+def _source_images(meshes, before):
+    """Images of the imported asset: created by the import, or used by its materials (importers may reuse an image
+    that was already in the file). Images of the user's other scenes are left out."""
+    used, trees, seen = set(), [m.node_tree for o in meshes for m in o.data.materials if m and m.node_tree], set()
+    while trees:
+        t = trees.pop()
+        if t in seen:
+            continue
+        seen.add(t)
+        for n in t.nodes:
+            if getattr(n, "image", None):
+                used.add(n.image)
+            if getattr(n, "node_tree", None):
+                trees.append(n.node_tree)
+    return [i for i in bpy.data.images if i in used or i not in before]
+
+
+def _source_actions(objs, before):
+    """Actions of the imported asset, same rule as _source_images."""
+    used = set()
+    for o in objs:
+        for owner in (o, o.data, getattr(o.data, "shape_keys", None)):
+            ad = getattr(owner, "animation_data", None)
+            if ad:
+                used.update([ad.action] + [s.action for t in ad.nla_tracks for s in t.strips])
+    return [a for a in bpy.data.actions if a in used or a not in before]
+
+
+def _textures(images):
     out = []
-    for img in bpy.data.images:
+    for img in images:
         if img.users == 0 or img.name in ("Render Result", "Viewer Node"):
             continue
         out.append({"name": img.name, "width": int(img.size[0]), "height": int(img.size[1]),
@@ -104,8 +133,9 @@ def run(args: dict) -> dict:
     base = os.path.splitext(os.path.basename(src))[0]
     checksum_before = C.sha256(src)
 
-    scene_name = f"INTAKE_{base}"
-    with C.temp_scene(scene_name, keep=keep):
+    with C.temp_scene(f"INTAKE_{base}", keep=keep) as sc:
+        scene_name = sc.name
+        images_before, actions_before = set(bpy.data.images), set(bpy.data.actions)
         objs = C.import_any(src)
         meshes = C.mesh_objects(objs)
         per_obj, welded = [], []
@@ -122,8 +152,8 @@ def run(args: dict) -> dict:
         mn, mx = C.world_bbox(meshes)
         arms = [o for o in objs if o.type == "ARMATURE"]
         actions = [{"name": a.name, "frame_start": float(a.frame_range[0]), "frame_end": float(a.frame_range[1])}
-                   for a in bpy.data.actions]
-        textures = _textures()
+                   for a in _source_actions(objs, actions_before)]
+        textures = _textures(_source_images(meshes, images_before))
         spec = {
             "source": {"file": os.path.basename(src), "format": os.path.splitext(src)[1].lstrip(".").lower(),
                        "bytes": os.path.getsize(src), "sha256": checksum_before,
