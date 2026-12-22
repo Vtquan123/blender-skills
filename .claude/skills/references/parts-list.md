@@ -16,14 +16,37 @@ Topology metrics and screenshots miss a leg that stops 5 cm below the seat: each
 
 ## References That Can Be Measured
 
-A perspective picture shows the look but not the sizes; reading numbers from it is guessing. Ask the user for one flat view per file (front, side, top), or for the missing dimensions. Prompt they can give an image generator:
+Best: one flat view per file (front, side, top). A perspective picture shows the look, but reading sizes from it by eye is guessing. Either measure it (next section, box-shaped objects only) or ask the user for flat views or the missing dimensions. Prompt they can give an image generator:
 
 ```
 Orthographic [side] view of [object], exactly side-on, no perspective.
 Plain white background, flat colours, no shadows. Same scale as the other views. Nothing cropped.
 ```
 
-At least one real dimension must come from the user: pictures only give ratios.
+At least one real dimension must come from the user or a product sheet: pictures only give ratios. Check a size the user is unsure about ("about 1 m, I think") against the product sheet or the usual size of such an object before using it, and tell them when it does not fit.
+
+## One Perspective Photo
+
+For box-shaped objects (appliances, cabinets, furniture, buildings, packaging) `production/scripts/blender/photo_measure.py` solves the camera and the sizes from one photo. Not for organic or round objects.
+
+1. Look at the photo at full size and mark straight edges as pixel segments: at least 2 along the width (`x`), 2 along the depth (`y`) and 1 along the height (`z`). More and longer edges give better numbers. State where each edge lies; use `null` for a seam or drawer gap of unknown position.
+2. Give one real size.
+
+```python
+r = runpy.run_path("<repo>/production/scripts/blender/photo_measure.py")["run"]({
+    "image": "<project>/input/photo.png", "project_dir": "<project>", "known": {"height": 84},
+    "edges": [{"axis": "x", "px": [125, 76, 495, 43], "y": "front", "z": "top"},
+              {"axis": "x", "px": [125, 173, 500, 151], "y": "front", "z": None},
+              {"axis": "y", "px": [530, 49, 680, 92], "x": "right", "z": "top"},
+              {"axis": "y", "px": [530, 727, 680, 682], "x": "right", "z": 2.0},
+              {"axis": "z", "px": [112, 200, 112, 680], "x": "left", "y": "front"}],
+    "circles": [{"name": "door", "px": [[...], ...], "plane": "front", "offset": 4}]})
+```
+
+3. Open `reports/img/photo-measure.png`: the orange box must lie on the object. If it does not, a mark or its label is wrong.
+4. Copy sizes into `parts.json` with a tolerance no smaller than `plus_minus` (about one standard deviation). When `reliable` is false, treat the size as unknown and ask.
+
+Limits: 24 rendered test views (900 x 900 px pictures, marks about 2 px off) gave errors of about 1 cm on a 60 x 54 cm box, at worst 3 cm, all within twice the reported `plus_minus`. Phone photos have not been tested yet. Nearly frontal views, cropped photos (the optical centre moves) and strong lens distortion make it worse. Hidden sides and depth inside the object stay unknown.
 
 ## Workflow
 
@@ -77,4 +100,4 @@ Fix what `failing` lists and measure again. Run it before joining parts into one
 - `clearance` uses the smallest distance anywhere between the two parts. A pin resting on the bottom of its hole therefore measures 0; pose it lifted for the check.
 - `floating pieces`: disconnected bits inside one part. Without a parts list, pieces closer than 0.1 % of the bounding-box diagonal count as connected (`contact_tol_m` changes it).
 
-G2a does not judge the look. Silhouette, proportions inside a part, materials and lighting still go through `reference-image-match.md` and `visual-match-checklist.md`.
+G2a does not judge the look. `reference_compare.py` measures the outline against the reference (`reference-image-match.md` Phase 6). Silhouette, proportions inside a part, materials and lighting still go through `reference-image-match.md` and `visual-match-checklist.md`.

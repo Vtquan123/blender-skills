@@ -37,7 +37,7 @@ python3 production/scripts/project_init.py --workspace ~/3d-production --name st
     --from-reference ~/refs/side.png ~/refs/front.png
 ```
 
-The agent fills `working/parts.json` (each part with size, position, parent and joint type) and shows it to you **before modelling anything** (gate G1a). After you approve it, it builds part by part and measures the result against the list: gaps, parts sinking into each other, sizes, floating pieces (gate G2a). Flat front/side/top views work; from a perspective picture the agent has to ask you for dimensions. Meant for objects you could measure with a ruler, not for characters or animals. Details: [`parts-list.md`](../.claude/skills/references/parts-list.md).
+The agent fills `working/parts.json` (each part with size, position, parent and joint type) and shows it to you **before modelling anything** (gate G1a). After you approve it, it builds part by part and measures the result against the list: gaps, parts sinking into each other, sizes, floating pieces (gate G2a). Flat front/side/top views work best. From one perspective photo of a box-shaped object (appliance, cabinet, building) the agent can measure width and depth when you give one real size; for anything else it asks you for dimensions. Meant for objects you could measure with a ruler, not for characters or animals. Details: [`parts-list.md`](../.claude/skills/references/parts-list.md).
 
 ## 3. What Happens
 

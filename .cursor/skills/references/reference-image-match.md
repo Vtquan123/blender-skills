@@ -146,11 +146,37 @@ After each phase, capture and compare:
 
 ```
 1. viewport screenshot (`get_screenshot_of_area_as_image`, `VIEW_3D`) (or `render_viewport_to_path` at hero camera)
+   + outline in numbers: `reference_compare.py`
 2. List GAPS vs reference (max 5 prioritized items)
 3. Fix gaps via MCP
 4. Re-screenshot
 5. Repeat until PASS or 3 iterations
 ```
+
+### Measure the outline
+
+`production/scripts/blender/reference_compare.py` compares the model's silhouette with the picture without rendering:
+
+```python
+compare = runpy.run_path("<repo>/production/scripts/blender/reference_compare.py")["run"]
+compare({"image": "<project>/input/front.png", "view": "front", "project_dir": "<project>"})          # flat view
+compare({"image": "<project>/input/photo.png", "camera": "<project>/working/camera.json",             # photo, after
+         "align": False, "project_dir": "<project>"})                                                  # photo_measure.py
+```
+
+- `iou` (1.0 = same outline), `aspect_error_pct`, and `gaps`: up to 5 places with side, position and offset (`off_cm` on flat views). Write fixes from these numbers ("right leg sticks out 3 cm"), not from impressions.
+- The object must stand on a plain background; otherwise pass a `mask` picture. White objects on white need a mask too.
+- `apply_camera(cam_object, camera, scene)` in the same file gives a Blender camera the view of the photo, for renders next to the reference.
+- It sees the outline only. A perfect `iou` says nothing about materials, light, or details inside the shape.
+
+### The builder does not grade its own work
+
+A model that built the scene remembers what it meant to build and rates that. Let a critic that has not seen the build judge it, once per round, after the measured checks pass:
+
+- **Who:** a separate agent or a fresh session, when the client offers one and the user agreed to the extra cost. Otherwise the user. If neither is possible, do the check yourself and call it a self-check in the report.
+- **Gets only:** the reference, renders from the same view, the `reference_compare.py` numbers, and the approved `parts.json`. Not the build history, not your opinion.
+- **Returns:** at most 5 problems, worst first. Each names the part, what differs, and the fix as a number ("door ring 2 cm too narrow: 19 → 21 cm"); a colour as hex; a light as a direction. "Looks off" is not a finding.
+- **Then:** check each finding against the reference before acting on it (critics misread pictures too), fix, measure again. At most 3 rounds, then show the user what is left.
 
 ### Gap categories (prioritize top-down)
 

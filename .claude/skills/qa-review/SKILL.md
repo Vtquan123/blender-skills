@@ -71,6 +71,8 @@ If the asset was edited after an approval, also run `local_edit_guard.py mode: v
 - `../references/polycount-budgets.md`
 - `../references/topology-metrics.md`
 
+For reference tasks, measure the outline with `reference_compare.py` and have the look judged by someone who did not build it (`../references/reference-image-match.md` → Phase 6). A verdict on your own build is a self-check: say so.
+
 ## Defect Severity
 
 | Level | Meaning |

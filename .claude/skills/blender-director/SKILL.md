@@ -199,7 +199,7 @@ When user provides a photo or render to match:
 5. MATERIALS           → palette from reference; per-object emissive lights only
 6. LIGHTING + WORLD    → key direction, rim, space/env mood
 7. GRADING             → AgX exposure/look; EEVEE for animation preview
-8. COMPARE LOOP        → screenshot → gap list → fix (×3 max)
+8. COMPARE LOOP        → screenshot + reference_compare.py → gap list → fix (×3 max); a fresh critic judges, not the builder
 9. VALIDATE            → visual-match-checklist.md
 ```
 
