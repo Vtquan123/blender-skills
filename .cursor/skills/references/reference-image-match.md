@@ -71,6 +71,8 @@ CAM_[Asset]_Hero  +  EMPTY_CamTarget_[Subject]
 | Low orbit cinematic | Elevated 3/4, key light from upper-left |
 | Side profile | Orthographic feel: camera perpendicular to longest axis |
 
+**Measure it when the picture has corners you can place in the world** (rooms, buildings, vehicles, furniture): `production/scripts/blender/camera_match.py` solves position, rotation and lens from 8 or so points, and `mode: locate` then reads object positions and heights off the picture in metres. Guide: `reference-measure.md`. For one box-shaped object on its own, `photo_measure.py` is quicker (`parts-list.md`).
+
 **MCP validation:** viewport screenshot (`get_screenshot_of_area_as_image`, `VIEW_3D`) at Numpad 0 camera view. Compare subject size and angle to reference.
 
 ## Phase 2 — Geometry Match (Least → Most Detail)
@@ -110,6 +112,8 @@ Extract palette from reference analysis. Limit unique materials (8–12 hero ass
 | Decals | Emission or transparent BSDF; white/industrial lettering |
 
 See `realistic-style/references/pbr-values.md` and `materials/references/surface-recipes.md`.
+
+**Measure the colours** once the camera matches: `production/scripts/blender/color_match.py` separates the shared exposure and tint (fix the lights first) from what is left per material, and suggests base colours. Guide: `reference-measure.md`.
 
 **Never:** animate `Emission Strength` on `MAT_Hull_*` or other multi-user structural materials.
 
@@ -210,6 +214,7 @@ blender-director
 - [ ] Lights + world
 - [ ] Grading (AgX exposure/look)
 - [ ] Comparison screenshot vs reference
+- [ ] `color_match.py` report (when the camera matches), `scene_contacts.py` for scenes with several objects
 - [ ] Gap list + fixes
 - [ ] `save_mainfile`
 - [ ] Validation report
