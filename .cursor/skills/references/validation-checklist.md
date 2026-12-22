@@ -47,6 +47,11 @@ Run before marking any asset complete. Query scene via Blender MCP when availabl
 - [ ] Reference/blockout geometry in separate collections
 - [ ] Collision meshes in `COL_Collision`
 
+## Scene Contacts (several objects)
+
+- [ ] `scene_contacts.py` run: no FAIL intersection left unexplained, every `allow` pair is intended (see `scene-contacts.md`)
+- [ ] Nothing floating; `unsupported` list looked at
+
 ## Performance
 
 - [ ] Polycount within budget (see `polycount-budgets.md`)

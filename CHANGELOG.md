@@ -9,6 +9,20 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Camera match** — `production/scripts/blender/camera_match.py`: solves camera position, rotation and lens from
+  world ↔ pixel pairs of a reference image, together with unknown sizes (`"?wall_h"`). `locate` reads positions and
+  heights off the picture through the camera, `check` reports the reprojection error. Reports per-point residuals,
+  outliers, 1-sigma uncertainty, and warns about undetermined lenses, ambiguous solutions and orthographic references.
+- **Colour match** — `production/scripts/blender/color_match.py`: patch-wise CIEDE2000 between reference and render.
+  Separates shared exposure and tint from the rest per material, suggests base colours, writes them only with `apply`,
+  and holds back materials whose patches disagree. Optional comparison board. Guide for both: `references/reference-measure.md`.
+- **Scene contacts** — `production/scripts/blender/scene_contacts.py`: penetration depth between objects, objects
+  swallowed by others, floating groups, and objects without support underneath. Depth is measured in the closed
+  shells of each object with a generalized winding number, so touching shells and open leaves do not disturb it.
+  Guide: `references/scene-contacts.md`.
+- `production/tests/run_reference_tests.py` — 83 checks for the three scripts, no assets needed. All 28 deliberate
+  code mutations make at least one test fail. Field-tested on the cozy-home scene (151 objects, 129k triangles).
+- `qa-review`, `reference-image-match.md`, `visual-match-checklist.md`, `validation-checklist.md`: use the new scripts.
 - **Parts list and assembly check** — for models built from a reference instead of an existing file. Topology metrics
   look at each surface, so a chair whose legs stop 5 cm below the seat got PASS.
   - `working/parts.json` (template `production/templates/parts.json`): size, position, parent and joint

@@ -63,6 +63,15 @@ If the asset has several parts or loose pieces, run `production/scripts/blender/
 
 If the asset was edited after an approval, also run `local_edit_guard.py mode: verify` (`../references/local-edit-protocol.md`). A FAIL there is a **Blocker**: approved geometry changed or the seam is open.
 
+## Scene Contacts (scenes with several objects)
+
+Run `production/scripts/blender/scene_contacts.py`; guide `../references/scene-contacts.md`. It finds objects that cut into each other, sit inside each other, or hang in the air, which screenshots from a few angles hide. It looks at the whole scene; the parts of one asset are checked by `assembly_check.py` above.
+
+- FAIL intersection or `floating` group → **Major**; fix it, or add the pair to `allow` and state why it is intended
+- WARN intersection → **Minor** or intended contact
+- `unsupported` → look at each: normal for lamps, pictures and swings
+- `crossings` (leaf through leaf) → **Note**
+
 ## Checklists (load as needed)
 
 - `../references/validation-checklist.md`
@@ -91,6 +100,7 @@ For reference tasks, measure the outline with `reference_compare.py` and have th
 **Budgets:** [tris/textures] vs target (error % when the target is exact)
 **Topology:** overall [PASS/WARN/FAIL]; NM% [x], zero-area [n], inconsistent normals [n], holes/1k [x], valence irregular [x%], quad angle outliers [x%]
 **Local edit guard:** [PASS/FAIL/not applicable]
+**Scene contacts:** [fail / warn / allowed / floating, or not applicable]
 **Screenshots:** [listed]
 **Blockers:** ...
 **Majors:** ...
@@ -121,5 +131,7 @@ For reference tasks, measure the outline with `reference_compare.py` and have th
 | Production Gates | `references/production-gates.md` | Production Mode stages |
 | Topology metrics | `../references/topology-metrics.md` | Every mesh QA |
 | Parts list and assembly check | `../references/parts-list.md` | Asset made of several parts or pieces |
+| Scene contacts | `../references/scene-contacts.md` | Scenes with several objects |
+| Reference measure (camera, colour) | `../references/reference-measure.md` | Reference-match tasks |
 | Local edit protocol | `../references/local-edit-protocol.md` | Asset edited after approval |
 | Review notes (local viewer, pinned notes → exact vertices, bones, frame) | `references/review-notes.md` | The user reviews a model or clip; feedback on a spot |

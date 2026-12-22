@@ -20,6 +20,7 @@ Run after geometry, materials, lighting, and grading when a **reference image** 
 - [ ] Same viewing angle (3/4, side, low, high) — not reversed or top-down mismatch
 - [ ] Subject occupies similar % of frame
 - [ ] Horizon / vanishing consistent with reference
+- [ ] If the camera was solved: `camera_match.py mode: check` PASS, or WARN with the reason stated (see `reference-measure.md`)
 - [ ] Numpad 0 hero camera usable for review
 
 ## Silhouette & Proportions
@@ -40,6 +41,7 @@ Run after geometry, materials, lighting, and grading when a **reference image** 
 
 ## Materials & Color
 
+- [ ] `color_match.py` median and worst patches reported when the camera matches (see `reference-measure.md`)
 - [ ] Hull value range matches (dark enough, not blown white)
 - [ ] Light/dark panel contrast present
 - [ ] Metal reads as metal (roughness/specular appropriate)
