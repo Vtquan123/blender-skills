@@ -197,6 +197,25 @@ def main():
         ok("id_matches", run("id", "--project", base)[1]["gate_id"] == Q.gate_id(base)[0])
         ok("id_is_content", Q.gate_id(base)[1] == {"cat.glb": hashlib.sha256(b"result").hexdigest()})
 
+        # what a QA agent gets
+        p = os.path.join(tmp, "projects", "handoff")
+        shutil.copytree(base, p)
+        memory = open(os.path.join(p, "PROJECT.md"), encoding="utf-8").read()
+        write(os.path.join(p, "PROJECT.md"), memory.replace("- What it is:", "- A CAT WITH A HAT\n- What it is:")
+              .replace("— Project created.", "— I am sure THE HAT IS PERFECT"))
+        h = run("handoff", "--project", p, "--agent", "qa-adversary")[1]
+        ok("handoff_request", "A CAT WITH A HAT" in h["request"] and "Constraints" in h["request"], h["request"][:300])
+        ok("handoff_hides_build_history", "PERFECT" not in json.dumps(h))
+        ok("handoff_points_at_files", h["gate_id"] == Q.gate_id(p)[0] and os.path.join("input", "cat.glb") in h["judge_against"])
+        for i in range(3):
+            ok(f"handoff_round_{i}", h["round"] == i + 1 and "stop" not in h, h["round"])
+            verdict(p, verdict="FAIL", blockers=[hole])
+            h = run("handoff", "--project", p, "--agent", "qa-adversary")[1]
+        ok("handoff_stops_after_three", "stop" in h and len(h["blockers_of_earlier_rounds"]) == 3)
+        edit_plan(p, enable("animation"))
+        ok("handoff_names_missing_specialist",
+           run("handoff", "--project", p, "--agent", "qa-adversary")[1]["missing_specialists"] == ["qa-motion"])
+
         # G1 asks for a texture size only where there are textures
         def spec(p, platform):
             path = os.path.join(p, "output-spec.yaml")

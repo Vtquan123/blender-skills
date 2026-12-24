@@ -7,6 +7,7 @@ Requires PyYAML (pip install pyyaml), except for `parts`, `approve` and `id`.
     python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<the user's words>"
     python3 production/scripts/validation/gates.py waive   --project <dir> --gate G2  --quote "<the user's words>"
     python3 production/scripts/validation/gates.py id      --project <dir>
+    python3 production/scripts/validation/gates.py handoff --project <dir> --agent qa-adversary
     python3 production/scripts/validation/gates.py verdict --project <dir> --file <verdict.json>
     python3 production/scripts/validation/gates.py summary --project <dir>
     python3 production/scripts/validation/gates.py final   --project <dir>
@@ -19,6 +20,8 @@ approve → records the user's approval on a needs_review gate, with the user's 
 waive   → accepts one failing gate result, or one FAIL verdict, with the user's own words. A new result of that
           gate, or a changed deliverable, is not covered
 id      → prints the gate_id: a checksum over every file in output/. It changes when a deliverable changes
+handoff → prints the INPUT block of a QA agent: the request, the files and where the numbers are, taken from the
+          project files, without the build history
 verdict → stores the verdict of a QA agent (reports/qa-<agent>.json) after checking its form and its gate_id
 summary → table of all gates, the missing ones included (used in the report)
 final   → gate G8. Fails when: an input changed, output/ is empty, a gate the plan requires is missing, failing or
@@ -198,6 +201,41 @@ def cmd_id(a):
     print(json.dumps({"gate_id": gid, "files": files}, indent=2, ensure_ascii=False))
 
 
+def cmd_handoff(a):
+    gid, files = Q.gate_id(a.project)
+    if not files:
+        sys.exit("output/ is empty: there is nothing to judge yet")
+    plan = load_plan(a.project)
+    text = ""
+    memory = os.path.join(a.project, "PROJECT.md")
+    if os.path.exists(memory):
+        with open(memory, encoding="utf-8") as fh:
+            text = Q.request_sections(fh.read())
+    rounds = Q.failed_rounds(a.project, a.agent)
+    rows = gate_rows(a.project, Q.required_gates(plan)[0])
+    reports = os.path.join(a.project, "reports")
+    order = Q.required_agents(plan)
+    earlier = order[:order.index(a.agent)] if a.agent in order else []
+    out = {
+        "agent": a.agent, "project": os.path.abspath(a.project), "repo": REPO, "route": plan.get("route"),
+        "gate_id": gid, "files": files, "round": len(rounds) + 1,
+        "judge_against": [os.path.join("input", n) for n in sorted(os.listdir(os.path.join(a.project, "input")))
+                          if os.path.isfile(os.path.join(a.project, "input", n)) and n != "MANIFEST.json"]
+        + [f for f in ("working/brief.json", "working/parts.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))],
+        "gates": {r["gate"]: r["status"] + (" (approved)" if r["approved"] else "") + (" (waived)" if r["waived"] else "")
+                  for r in rows if r["gate"] != "G8"},
+        "waivers": read_json(os.path.join(reports, "waivers.json"), []),
+        "specialist_verdicts": [f"reports/{n}.json" for n in earlier if os.path.exists(Q.result_path(a.project, n))],
+        "missing_specialists": [n for n in earlier if not os.path.exists(Q.result_path(a.project, n))],
+        "blockers_of_earlier_rounds": [b for r in rounds for b in r.get("blockers", [])],
+        "work_dir": os.path.join(os.path.abspath(reports), "qa-work", a.agent),
+        "request": text,
+    }
+    if len(rounds) >= Q.MAX_FAILED_ROUNDS:
+        out["stop"] = f"{len(rounds)} FAIL verdicts: do not judge again before the user has decided how to go on"
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+
+
 def cmd_verdict(a):
     try:
         with open(a.file, encoding="utf-8") as fh:
@@ -300,7 +338,7 @@ def cmd_final(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    cmds = {"plan": cmd_plan, "parts": cmd_parts, "id": cmd_id, "summary": cmd_summary, "final": cmd_final,
+    cmds = {"plan": cmd_plan, "parts": cmd_parts, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
             "approve": cmd_approve, "waive": cmd_waive, "verdict": cmd_verdict}
     for name in cmds:
         s = sub.add_parser(name)
@@ -309,6 +347,8 @@ def main(argv=None):
             s.add_argument("--gate", required=True)
             s.add_argument("--quote", required=True, help="what the user said, word for word")
             s.add_argument("--note")
+        if name == "handoff":
+            s.add_argument("--agent", required=True, choices=Q.AGENTS)
         if name == "verdict":
             s.add_argument("--file", required=True)
     a = ap.parse_args(argv)

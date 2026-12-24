@@ -54,5 +54,10 @@
     "game-development",
     "technical-art"
   ],
-  "skills": "./.claude/skills/"
+  "skills": "./.claude/skills/",
+  "agents": [
+    "./.claude/agents/qa-adversary.md",
+    "./.claude/agents/qa-visual.md",
+    "./.claude/agents/qa-motion.md"
+  ]
 }

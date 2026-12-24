@@ -51,7 +51,9 @@ PRODUCE   deformation-prep      fit skeleton template, deform mesh with joint lo
           deformation-prep      generate rig, skin weights, range-of-motion test     G4b, G4c ← you approve
           animation             clips from generators or your reference video        G5
 EXPORT    web-export            master GLB → glTF-Transform → validator → three.js   G6, G7
-DELIVER   qa-review             reports/report.md, input checksums                   G8
+REVIEW    QA agents             qa-visual / qa-motion where they apply, always qa-adversary:
+                                has not seen the build, measures the files again      PASS / FAIL
+DELIVER   qa-review             reports/report.md, checksums, verdicts               G8
 ```
 
 Strategy from the **geometry**, not from a category list (`production/scripts/blender/structure_analysis.py`; details in `.claude/skills/blender-director/references/motion-analysis.md`):
@@ -81,6 +83,10 @@ Category presets (`production/presets/categories/`) are only starting values; wh
 
 Record an approval: `python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<what you said>"`. The agent quotes you; it cannot approve on its own words. To accept a failing result as it is: `gates.py waive`. Summary: `gates.py summary --project <dir>`.
 
+### Independent review
+
+Before delivery a separate agent (`qa-adversary`) gets only your request and the finished files and looks for reasons not to ship. Models built from pictures or words also go to `qa-visual`, animated ones to `qa-motion`. After a FAIL the agent fixes and has it judged again, at most twice; then you decide. You can accept a problem in your own words; it is recorded with your quote. The review costs extra time and tokens on every delivery.
+
 ## 5. Outputs
 
 | File | What |
@@ -88,6 +94,7 @@ Record an approval: `python3 production/scripts/validation/gates.py approve --pr
 | `output/<name>.master.glb` | Uncompressed export — the reproducible source for any web variant |
 | `output/<name>.glb` | Web file (meshopt + KTX2/WebP), what you ship |
 | `reports/report.md` | Gates with values vs thresholds, deliverables, open issues |
+| `reports/qa-*.json`, `reports/qa-work/` | Verdicts of the QA agents and the pictures they judged |
 | `reports/gate-*.json` | Machine-readable gate results |
 | `reports/runtime/*.png` | Frames from the headless three.js check |
 | `reports/preview/*.mp4` | Preview clips rendered in Blender (`preview_render.py`) |

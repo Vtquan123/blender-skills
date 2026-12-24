@@ -17,6 +17,7 @@ SIDE_REPORTS = ("motion-qa", "deform-check", "scene-contacts")      # written ne
 NOT_WAIVABLE = ("G1", "G1a", "G1b", "G8")
 VERDICTS = ("PASS", "PASS WITH NOTES", "FAIL")
 MODES = ("subagent", "fresh_session", "self_check")
+MAX_FAILED_ROUNDS = 3           # the first judgement and two rounds of fixes
 GATE = re.compile(r"\bG\d[a-z]?\b")
 CURRENT = re.compile(r"gate-(G\d[a-z]?)\.json")
 
@@ -111,6 +112,29 @@ def keep_history(path):
         while os.path.exists(f"{path[:-5]}.{n}.json"):
             n += 1
         os.replace(path, f"{path[:-5]}.{n}.json")
+
+
+def request_sections(text):
+    """What the user wants, from PROJECT.md: "Model" and "Constraints". Status, decisions and changelog stay out, so
+    that the judge does not read how the builder explains its work."""
+    parts = re.split(r"(?m)^(?=## )", text)
+    return "\n".join(p.strip() for p in parts if re.match(r"## \d+\. (Model|Constraints)", p))
+
+
+def failed_rounds(project, agent):
+    """Earlier FAIL verdicts of an agent, oldest first."""
+    base, out = result_path(project, agent)[:-5], []
+    paths, n = [], 1
+    while os.path.exists(f"{base}.{n}.json"):
+        paths.append(f"{base}.{n}.json")
+        n += 1
+    for p in paths + [f"{base}.json"]:
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as fh:
+                v = json.load(fh)
+            if v.get("verdict") == "FAIL":
+                out.append(v)
+    return out
 
 
 def verdict_problems(v, gid):

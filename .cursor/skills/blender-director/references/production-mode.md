@@ -68,6 +68,7 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | G5 | Animation | All clips present; fps/frame range; loop seam delta; foot slide; skin folds over each clip (`deform_check.py`); limb reach, joint pops, jitter, skin under floor, closing key (`motion_qa.py`; fixes with `anim_curves.py`); similarity sheet vs source | Spec |
 | G6 | Export | glTF-Validator 0 errors; axis/scale; clip names; one skeleton root, no B-Bones, no deform scale (`game_skeleton.py` audit; engines: export rig) | No |
 | G7 | Web | File size, draw calls, texture memory; headless three.js load + play every clip; Blender↔three.js vertex check (skinned and rigid meshes); every clip moves | No |
+| QA | Independent review | Verdicts of `qa-visual`, `qa-motion` (where they apply) and always `qa-adversary`, about the files in `output/` (`../../qa-review/references/adversarial-review.md`) | Majors are shown to the user |
 | G8 | Deliver | Every gate the plan requires is there and passed, approved or waived; the files in `output/` are the ones that were judged; `input/` checksums unchanged; report complete | User reads report |
 
 Thresholds come from `output-spec.yaml → acceptance`. A missing threshold means "report the value, do not judge" — never invent one.

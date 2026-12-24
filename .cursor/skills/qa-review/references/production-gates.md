@@ -61,4 +61,4 @@ A threshold left `null` in the spec is never filled in by the agent: the metric 
 - Never relax a threshold to make a gate pass; ask the user to change the spec instead and record it.
 - Re-run the gate after every fix; the scripts keep the previous gate JSON as `gate-<id>.<n>.json`.
 
-The classic verdict (`qa-verdict-template.md`) is still written at G8, citing gate results.
+The delivery verdict comes from the QA agents (`adversarial-review.md`): `reports/qa-<agent>.json`. The classic verdict (`qa-verdict-template.md`) stays for work outside Production Mode.

@@ -8,6 +8,7 @@ Created: {{created}} · Source: `input/{{source}}` (SHA-256 in `input/MANIFEST.j
 
 ## 1. Model
 
+- Request, word for word: _(what the user asked for, copied from the chat; the QA agents judge against this)_
 - What it is: _(one line, from the user and `reports/structure.json`)_
 - Real size: _(longest dimension in metres; measured / confirmed by the user)_
 - Measured: _(triangles, parts, contacts, limbs/branches/wheels — from `reports/input-spec.yaml`, `reports/structure.json`)_

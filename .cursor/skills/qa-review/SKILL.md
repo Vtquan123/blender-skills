@@ -27,6 +27,10 @@ Screenshot-backed review. Checklist gate. Explicit ship / no-ship.
 
 Each stage ends with a gate that compares measured metrics with `output-spec.yaml → acceptance` and writes `reports/gate-<id>.json` (`pass` / `fail` / `needs_review`). Approval gates (G1, G4a, G4c by default) need an explicit user decision recorded in the JSON. Gate list, metrics and producers: `references/production-gates.md`.
 
+## Independent Review (Production Mode, before every delivery)
+
+The verdict that counts at G8 does not come from the builder. Run the QA agents `qa-visual` and `qa-motion` where they apply, then always `qa-adversary`, a reviewer that looks for reasons not to ship and measures the delivered files again: `references/adversarial-review.md`. Outside Production Mode, offer it for hero assets and client work.
+
 ## Workflow
 
 ```
@@ -118,6 +122,7 @@ For reference tasks, measure the outline with `reference_compare.py` and have th
 - Compare metrics before and after fixes; reject a fix that makes another metric worse
 
 ### MUST NOT DO
+- Give the delivery verdict on your own build, or tell a QA agent what to think of it
 - Rubber-stamp without screenshots on visual tasks
 - Ignore budget overruns without approval
 - SHIP a mesh with a topology Blocker, even if it looks right in screenshots
@@ -128,6 +133,7 @@ For reference tasks, measure the outline with `reference_compare.py` and have th
 |-------|-----------|----------|
 | Qa Verdict Template | `references/qa-verdict-template.md` | When needed |
 | Screenshot Angles | `references/screenshot-angles.md` | When needed |
+| Adversarial review (QA agents) | `references/adversarial-review.md` | Before every delivery |
 | Production Gates | `references/production-gates.md` | Production Mode stages |
 | Topology metrics | `../references/topology-metrics.md` | Every mesh QA |
 | Parts list and assembly check | `../references/parts-list.md` | Asset made of several parts or pieces |

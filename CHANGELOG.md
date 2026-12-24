@@ -8,6 +8,18 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 
 ## [Unreleased]
 
+### Added
+- **QA agents and adversarial review** — `.claude/agents/`: `qa-adversary` looks for reasons not to ship, measures the
+  delivered files again and gives the final verdict; required for every delivery. `qa-visual` (built from pictures or
+  words, scenes) and `qa-motion` (rigs, clips) run before it where they apply. Three FAIL verdicts stop the loop and
+  the user decides. Guide: `qa-review/references/adversarial-review.md`.
+- `gates.py handoff`: the INPUT for an agent, taken from the project files, without the build history.
+- `production/scripts/blender/qa_shots.py`: six views, close-ups, clip frames and a comparison with the source,
+  rendered from the delivered file, plus its measurements.
+- `scripts/check_skills.py` also checks the agents.
+- `production/tests/run_qa_shots_tests.py`. Trial: on a stool with two planted defects (one leg 8 mm short, underside
+  missing) every automatic gate passed and `qa-adversary` found both; on the sound stool it reported no model defect.
+
 ### Changed (G8 is stricter: read this before finishing an older project)
 - `gates.py final` (G8) now checks what its description promised. It fails when a gate the plan requires is missing,
   when G6 or G7 measured another file than the one in `output/`, when `motion-qa`, `deform-check` or

@@ -177,6 +177,7 @@ compare({"image": "<project>/input/photo.png", "camera": "<project>/working/came
 
 A model that built the scene remembers what it meant to build and rates that. Let a critic that has not seen the build judge it, once per round, after the measured checks pass:
 
+- **Before delivery** the agents `qa-visual` and `qa-adversary` do this and are required in Production Mode (`../qa-review/references/adversarial-review.md`). The rules below are for extra rounds during the build.
 - **Who:** a separate agent or a fresh session, when the client offers one and the user agreed to the extra cost. Otherwise the user. If neither is possible, do the check yourself and call it a self-check in the report.
 - **Gets only:** the reference, renders from the same view, the `reference_compare.py` numbers, and the approved `parts.json`. Not the build history, not your opinion.
 - **Returns:** at most 5 problems, worst first. Each names the part, what differs, and the fix as a number ("door ring 2 cm too narrow: 19 → 21 cm"); a colour as hex; a light as a direction. "Looks off" is not a finding.
