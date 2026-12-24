@@ -216,6 +216,46 @@ def main():
         ok("handoff_names_missing_specialist",
            run("handoff", "--project", p, "--agent", "qa-adversary")[1]["missing_specialists"] == ["qa-motion"])
 
+        # route brief: brief -> blockout -> parts, each approved for the version the user saw
+        with contextlib.redirect_stdout(io.StringIO()):
+            project_init.main(["--workspace", tmp, "--name", "ghe", "--from-brief", "cái ghế nhỏ", "--preset", "web-desktop"])
+        p = os.path.join(tmp, "projects", "ghe")
+        bj, pic = os.path.join(p, "working", "brief.json"), os.path.join(p, "reports", "a.png")
+        plan, brief = yaml.safe_load(open(os.path.join(p, "plan.yaml"))), json.load(open(bj, encoding="utf-8"))
+        ok("brief_project", plan["route"] == "brief" and brief["request"] == "cái ghế nhỏ"
+           and "cái ghế nhỏ" in open(os.path.join(p, "PROJECT.md"), encoding="utf-8").read())
+        ok("brief_gates", Q.required_gates(plan)[0] == ["G1", "G1a", "G1b", "G1c", "G2", "G2a", "G6", "G7"]
+           and Q.required_agents(plan) == ["qa-visual", "qa-adversary"], Q.required_gates(plan))
+        ok("brief_example_refused", run("brief", "--project", p)[1]["status"] == "fail")
+        brief["notes"] = ""
+        write(bj, brief)
+        write(pic, "png")
+        ok("blockout_needs_brief", run("blockout", "--project", p, "--option", f"A={pic}")[0] not in (0, None))
+        ok("brief_ready", run("brief", "--project", p)[1]["status"] == "needs_review")
+        run("approve", "--project", p, "--gate", "G1b", "--quote", "đúng rồi")
+        ok("blockout_recorded", run("blockout", "--project", p, "--option", f"A={pic}")[1]["status"] == "needs_review")
+        ok("blockout_choice_checked", run("approve", "--project", p, "--gate", "G1c", "--quote", "B", "--choice", "B")[0] not in (0, None))
+        ok("blockout_chosen", run("approve", "--project", p, "--gate", "G1c", "--quote", "lấy A", "--choice", "A")[1]["choice"] == "A")
+        write(os.path.join(p, "output", "ghe.glb"), "x")
+        ok("handoff_brief", {"working/brief.json", "reports/a.png"}
+           <= set(run("handoff", "--project", p, "--agent", "qa-visual")[1]["judge_against"]))
+        ok("brief_unchanged", "brief.json changed" not in final(p)[1], final(p))
+        write(bj, {**brief, "must_not": []})
+        ok("brief_changed", "changed after G1b" in final(p)[1] and "changed after G1c" in final(p)[1], final(p))
+        for name, change in (("no_size", {"size_m": [None] * 3}), ("bad_size", {"size_m": [1, -1, 1]}),
+                             ("no_must_have", {"must_have": []}), ("no_subject", {"subject": None})):
+            ok(f"brief_{name}", len(Q.brief_problems({**brief, **change})[0]) == 1, Q.brief_problems({**brief, **change}))
+        ok("brief_partly_unknown", Q.brief_problems({**brief, "size_m": [None, None, .4], "style": None}) == ([], ["style", "size_m"]))
+
+        # a generated mesh that has to match pictures
+        write(os.path.join(tmp, "front.png"), "png")
+        with contextlib.redirect_stdout(io.StringIO()):
+            project_init.main(["--workspace", tmp, "--name", "gen", "--source", os.path.join(tmp, "cat.glb"),
+                               "--pictures", os.path.join(tmp, "front.png")])
+        plan = yaml.safe_load(open(os.path.join(tmp, "projects", "gen", "plan.yaml")))
+        ok("mesh_with_pictures", plan["route"] == "source" and Q.required_agents(plan) == ["qa-visual", "qa-adversary"]
+           and os.path.exists(os.path.join(tmp, "projects", "gen", "input", "front.png")))
+
         # G1 asks for a texture size only where there are textures
         def spec(p, platform):
             path = os.path.join(p, "output-spec.yaml")

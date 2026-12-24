@@ -25,7 +25,7 @@ docs/BLENDER_MCP_SETUP.md
 6. Validate before export using `references/validation-checklist.md`
 7. For reference tasks, also run `references/visual-match-checklist.md`
 8. Use naming conventions from `references/naming-conventions.md`
-9. **Existing model + output spec:** use blender-director Production Mode (`blender-director/references/production-mode.md`); scripts live in `production/`
+9. **Choose the route first:** existing model → `route-source.md`, pictures → `route-reference.md`, words only → `route-brief.md` (all in `blender-director/references/`); shared rules in `production-mode.md`; scripts live in `production/`
 10. **Inside a project folder (`projects/<name>/`):** read its `PROJECT.md` before anything else; respect its constraints; append a changelog entry after every change; keep `working/recipe.json` current (rebuild with `production/scripts/blender/run_recipe.py`)
 11. **Topology and local edits:** measure topology with `production/scripts/blender/topology_metrics.py` (`references/topology-metrics.md`); change part of an approved mesh only through `references/local-edit-protocol.md`
 12. **Reference and scene checks:** solve the camera and read positions with `production/scripts/blender/camera_match.py`, compare colours with `color_match.py` (`references/reference-measure.md`); on scenes with several objects run `scene_contacts.py` for intersections and floating objects (`references/scene-contacts.md`)

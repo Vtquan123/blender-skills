@@ -47,6 +47,18 @@ Every asset follows the universal pipeline in `../references/asset-pipeline.md`.
 7. DELIVER    → Export + validation report
 ```
 
+## Three Routes, One Second Half
+
+Decide first what the result will be judged against, and read that guide before anything else:
+
+| The user gives | Route | Read |
+|----------------|-------|------|
+| A model file | `source` | `references/route-source.md` |
+| A photo, drawing or render | `reference` | `references/route-reference.md` |
+| A description only | `brief` | `references/route-brief.md` |
+
+After an approved shape all three go on together (`references/production-mode.md` §3a) and end with the QA agents. For a quick study or a single render without a deliverable, the routes are optional: say that you skip them.
+
 ## Production Mode (Spec-Driven, Existing Assets)
 
 Use when the input is an **existing asset** and the target is defined by `output-spec.yaml`. Nothing is hardcoded: asset category, budgets, rig and animation requirements all come from the spec (templates and presets live in the repo's `production/` folder).
@@ -351,6 +363,9 @@ Bracketed stages run only when `plan.yaml` enables them.
 | Reference Analysis | `../references/reference-analysis-template.md` | Before first MCP call |
 | Parts List and Assembly Check | `../references/parts-list.md` | Building a measurable object from a reference; checking for floating parts |
 | Visual Match Validation | `../references/visual-match-checklist.md` | Before delivery |
+| Route: existing model | `references/route-source.md` | The user gives a model file |
+| Route: pictures | `references/route-reference.md` | The user gives a photo, drawing or render |
+| Route: words only | `references/route-brief.md` | Neither model nor picture |
 | Production Mode | `references/production-mode.md` | Existing asset + output spec |
 | Motion Analysis | `references/motion-analysis.md` | Deciding how any model moves (creature, ball, vehicle, plant, prop) and what to ask |
 | Production Spec | `../references/production-spec.md` | Writing/reading input-spec, output-spec, plan |
@@ -407,7 +422,8 @@ User supplies a model file to transform?
 ├── YES → Production Mode
 │         → asset-intake (G0) → plan from output-spec (G1, ask user)
 │         → stages enabled by plan.yaml only → gates → web-export/export skill
-└── NO  → New Asset Request tree above
+└── NO  → pictures? references/route-reference.md · words only? references/route-brief.md
+          → discipline and style skills from the New Asset Request tree above
 ```
 
 ## Knowledge Reference

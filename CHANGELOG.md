@@ -9,6 +9,14 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Three routes** — a guide of its own for each way to start: `route-source.md` (existing model),
+  `route-reference.md` (pictures), `route-brief.md` (words only). They differ until the shape is approved and share
+  everything after it.
+- `project_init.py --from-brief`, `working/brief.json`, `gates.py brief` (gate G1b) and `gates.py blockout` (gate G1c:
+  the user picks one of two or three rough shapes). A changed brief needs both approvals again.
+- `project_init.py --source mesh.glb --pictures …` for a generated or sculpted mesh that has to match pictures.
+- **Stage lock** — `production/scripts/blender/stage_lock.py`: proves that a later stage left geometry, layout,
+  materials, lights or camera of an approved stage alone; G8 reads the result. `run_stage_lock_tests.py`.
 - **QA agents and adversarial review** — `.claude/agents/`: `qa-adversary` looks for reasons not to ship, measures the
   delivered files again and gives the final verdict; required for every delivery. `qa-visual` (built from pictures or
   words, scenes) and `qa-motion` (rigs, clips) run before it where they apply. Three FAIL verdicts stop the loop and
@@ -34,7 +42,7 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ### Fixed
 - `gates.py` ignored every gate when the project path held a dot (`cat.v2`), so G8 passed with failing gates.
 - Gate results written by the Blender and Node scripts overwrote the earlier ones; they are now kept as history.
-- `production/tests/run_gate_tests.py`: 47 checks, plain Python.
+- `production/tests/run_gate_tests.py`: 72 checks, plain Python.
 
 ### Added
 - **Camera match** — `production/scripts/blender/camera_match.py`: solves camera position, rotation and lens from

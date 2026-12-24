@@ -21,14 +21,14 @@ A stage is "done" only when its gate is `pass`, or `needs_review` and the user a
 
 `plan.yaml` decides, and the user approves it at G1:
 
-- `route` says what the result is judged against: `source` (G0, G1), `reference` (G1, G1a, G2a), `brief` (G1, G1b, G1a, G2a).
-- Every enabled stage adds the gates it names. `scene: true` adds the `qa-visual` agent.
+- `route` says what the result is judged against: `source` (G0, G1), `reference` (G1, G1a, G2a), `brief` (G1, G1b, G1c, G1a, G2a).
+- Every enabled stage adds the gates it names. `scene: true` and `compare_pictures: true` (a mesh that has to match pictures) add the `qa-visual` agent.
 - A gate that makes no sense for the model is skipped in the open, with a reason: `gate: ["G4a n/a (rigid, no skin)", G4b]`. The gates of the route cannot be skipped.
 - Changing the route, the strategy or the stages after G1 needs a new `gates.py plan` and a new approval.
 
 ## Accepting a Failure
 
-A failing gate cannot be approved. Fix it, or let the user change the spec. When the user accepts it as it is: `gates.py waive --project <dir> --gate G2 --quote "<what the user said>"`. The waiver covers that one result; a new run of the gate is judged again. Works for gates, side reports (`motion-qa`, `deform-check`, `scene-contacts`) and QA agents, not for G1, G1a, G1b and G8.
+A failing gate cannot be approved. Fix it, or let the user change the spec. When the user accepts it as it is: `gates.py waive --project <dir> --gate G2 --quote "<what the user said>"`. The waiver covers that one result; a new run of the gate is judged again. Works for gates, side reports (`motion-qa`, `deform-check`, `scene-contacts`, `stage-lock`) and QA agents, not for G1, G1a, G1b, G1c and G8.
 
 ## gate_id: Which Files Were Judged
 
@@ -41,6 +41,8 @@ A failing gate cannot be approved. Fix it, or let the user change the spec. When
 | G0 | import_ok, triangles, components_raw/welded, boundary_edges_welded, missing_images | — (issues listed in `input-spec.yaml`) | `production/scripts/blender/intake.py` |
 | G1 | required_fields_missing, strategy_conflicts | required spec fields | `production/scripts/validation/gates.py plan` |
 | G1a | parts, errors, unknown, parts_sha256 | — (contradictions inside `working/parts.json`) | `production/scripts/validation/gates.py parts` |
+| G1b | errors, unknown, subject, brief_sha256 | — (`working/brief.json`) | `production/scripts/validation/gates.py brief` — `../../blender-director/references/route-brief.md` |
+| G1c | options (picture, checksum), choice, brief_sha256 | — (the user picks) | `production/scripts/validation/gates.py blockout` |
 | G2a | parts_missing, triangles, size, max_touch_gap, floating_pieces, parts_approved (+ per-part joint, size, centre in `assembly.json`) | `working/parts.json` → `tolerance`, `budget.triangles`, joint types | `production/scripts/blender/assembly_check.py` — `../../references/parts-list.md` |
 | G2 | triangles, nonmanifold_edges, transforms_applied, components, silhouette_max_ratio / p95_m / max_m | `budgets.triangles` → `triangles_max`, `acceptance.G2.silhouette_max_dev` (fraction of source bbox diagonal) | `production/scripts/blender/mesh_metrics.py` (`gate: G2`, with `source`) |
 | G2 + `topology` | zero_area_faces, inconsistent_normal_edges, nonmanifold_verts, loose_elements (max 0 by default); valence_irregular_pct, quad_angle_outlier_pct (checked when `*_max` given and the grade is not N/A); small_holes_per_1k (same, and only with `watertight: true`); open_boundary when `watertight: true`; topology_budget when an exact `budget` is exceeded; topology_args when the topology args are invalid; other topology WARN/FAIL listed in notes (qa-review grades them). Measured on the raw mesh like the other G2 counts unless `evaluated: true` | `acceptance.G2.*_max` | `mesh_metrics.py` with `topology: true` (or `topology_metrics.py` args) — `../../references/topology-metrics.md` |

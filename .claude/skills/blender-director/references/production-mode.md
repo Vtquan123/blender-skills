@@ -5,6 +5,18 @@
 
 Production Mode is the spec-driven pipeline for **existing assets**. It reuses the specialist skills of this pack, adds three skills (`asset-intake`, `deformation-prep`, `web-export`), and drives Blender only through the connected Blender MCP.
 
+## 0. Choose the Route First
+
+The first half depends on what the result is judged against; the second half is the same for all.
+
+| The user gives | `route` | Guide | Gates of the route |
+|----------------|---------|-------|--------------------|
+| A model file | `source` | `route-source.md` | G0, G1 |
+| Pictures, no model | `reference` | `route-reference.md` | G1, G1a, G2a |
+| Words only | `brief` | `route-brief.md` | G1, G1b, G1c, G1a, G2a |
+
+Characters and animals without a model: get a mesh first (sculpt or generator), then `source` with `--pictures`. Several objects composed together: any route with `scene: true`. A route can lead into another one; then start a new project and take the request along.
+
 ## 1. Inputs and Outputs
 
 | Item | Who writes it | Where |
@@ -52,6 +64,15 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | Engine target | Matching engine export skill |
 | Pose not neutral (intake `pose_hint`) | Ask user: rig as-is, re-pose, or supply a neutral-pose asset |
 
+## 3a. The Shared Second Half
+
+From an approved shape on, every route runs the same stages, as far as `plan.yaml` enables them:
+
+`surface` (G3) → `rig` (G4a–c) → `animation` (G5) → `lod` → `export` (G6, G7) → `report.md` → QA agents → user → `gates.py final` (G8)
+
+- After an approved stage take a snapshot with `stage_lock.py` and verify the next one (`route-reference.md`). It works on every route.
+- The QA agents judge against what the route names: the original, the pictures, or the brief and the chosen blockout.
+
 ## 4. Gates
 
 | Gate | After | Automatic checks (script → JSON) | Default approval |
@@ -59,6 +80,8 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | G0 | Intake | File imports; no missing images; units, scale, orientation recorded; weld result | No |
 | G1 | Plan | Required spec fields present; strategy consistent with category | **Yes** |
 | G1a | Parts list (built from a reference) | Ids, attach chain, numbers that contradict each other (`gates.py parts`) | **Yes** |
+| G1b | Brief (words only) | Request, at least one real size, must-haves (`gates.py brief`); bound to that version of `working/brief.json` | **Yes** |
+| G1c | Blockout (words only) | Two or three rough shapes shown (`gates.py blockout`) | **Yes**, the user picks one |
 | G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |

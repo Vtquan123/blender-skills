@@ -4,6 +4,8 @@ Requires PyYAML (pip install pyyaml), except for `parts`, `approve` and `id`.
 
     python3 production/scripts/validation/gates.py plan    --project <projects/name>
     python3 production/scripts/validation/gates.py parts   --project <dir>
+    python3 production/scripts/validation/gates.py brief   --project <dir>
+    python3 production/scripts/validation/gates.py blockout --project <dir> --option A=<picture> B=<picture>
     python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<the user's words>"
     python3 production/scripts/validation/gates.py waive   --project <dir> --gate G2  --quote "<the user's words>"
     python3 production/scripts/validation/gates.py id      --project <dir>
@@ -16,6 +18,8 @@ plan    → gate G1: checks output-spec.yaml for the fields the enabled stages n
           lists the gates this project has to pass; the approval holds for that route and those stages only
 parts   → gate G1a: checks working/parts.json (model built from a reference) before anything is modelled: ids, attach
           chain, and numbers that contradict each other; the user then approves the list
+brief   → gate G1b: checks working/brief.json (model built from words); the user approves that version of it
+blockout → gate G1c: records the pictures of two or three rough shapes; the user picks one (approve --choice A)
 approve → records the user's approval on a needs_review gate, with the user's own words
 waive   → accepts one failing gate result, or one FAIL verdict, with the user's own words. A new result of that
           gate, or a changed deliverable, is not covered
@@ -148,6 +152,47 @@ def cmd_parts(a):
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
 
 
+def cmd_brief(a):
+    path = os.path.join(a.project, "working", "brief.json")
+    try:
+        data = read_json(path)
+    except ValueError as exc:
+        sys.exit(f"{path} is not valid JSON: {exc}")
+    if data is None:
+        sys.exit(f"{path} not found")
+    errors, unknown = Q.brief_problems(data)
+    gate = {"gate": "G1b", "status": "fail" if errors else "needs_review",
+            "metrics": {"errors": errors, "unknown": unknown, "subject": data.get("subject") if isinstance(data, dict) else None,
+                        "brief_sha256": sha256(path)},
+            "notes": ["user approval required"], "at": datetime.now().astimezone().isoformat()}
+    print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+
+
+def brief_is_approved(project, name="G1b"):
+    """The gate was approved for the brief as it is now."""
+    g = read_json(os.path.join(project, "reports", f"gate-{name}.json"), {})
+    path = os.path.join(project, "working", "brief.json")
+    return bool(g.get("approved_by")) and os.path.exists(path) \
+        and (g.get("metrics") or {}).get("brief_sha256") == sha256(path)
+
+
+def cmd_blockout(a):
+    if not brief_is_approved(a.project):
+        sys.exit("this version of working/brief.json is not approved (gates.py brief, then approve --gate G1b)")
+    options = {}
+    for item in a.option:
+        key, _, pic = item.partition("=")
+        pic = os.path.abspath(os.path.expanduser(pic))
+        if not key or key in options or not os.path.isfile(pic):
+            sys.exit(f"--option needs a unique name and an existing picture, for example A=/path/a.png (got {item!r})")
+        options[key] = {"picture": os.path.relpath(pic, os.path.abspath(a.project)), "sha256": sha256(pic)}
+    gate = {"gate": "G1c", "status": "needs_review",
+            "metrics": {"options": options, "brief_sha256": sha256(os.path.join(a.project, "working", "brief.json"))},
+            "notes": ["the user picks one: approve --gate G1c --choice <name>"],
+            "at": datetime.now().astimezone().isoformat()}
+    print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+
+
 def cmd_approve(a):
     path = os.path.join(a.project, "reports", f"gate-{a.gate}.json")
     gate = read_json(path)
@@ -157,6 +202,10 @@ def cmd_approve(a):
         sys.exit("cannot approve a failing gate; fix the stage, change the spec, or have the user waive it")
     if not a.quote.strip():
         sys.exit("--quote must hold what the user said")
+    if a.gate == "G1c":
+        if a.choice not in gate["metrics"]["options"]:
+            sys.exit(f"--choice must be one of {', '.join(gate['metrics']['options'])}")
+        gate["choice"] = a.choice
     gate["approved_by"] = "user"
     gate["approved_at"] = datetime.now().astimezone().isoformat()
     gate["approval_quote"] = a.quote.strip()
@@ -201,6 +250,11 @@ def cmd_id(a):
     print(json.dumps({"gate_id": gid, "files": files}, indent=2, ensure_ascii=False))
 
 
+def chosen_blockout(project):
+    g = read_json(os.path.join(project, "reports", "gate-G1c.json"), {})
+    return [g["metrics"]["options"][g["choice"]]["picture"]] if g.get("choice") else []
+
+
 def cmd_handoff(a):
     gid, files = Q.gate_id(a.project)
     if not files:
@@ -221,7 +275,8 @@ def cmd_handoff(a):
         "gate_id": gid, "files": files, "round": len(rounds) + 1,
         "judge_against": [os.path.join("input", n) for n in sorted(os.listdir(os.path.join(a.project, "input")))
                           if os.path.isfile(os.path.join(a.project, "input", n)) and n != "MANIFEST.json"]
-        + [f for f in ("working/brief.json", "working/parts.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))],
+        + [f for f in ("working/brief.json", "working/parts.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))]
+        + chosen_blockout(a.project),
         "gates": {r["gate"]: r["status"] + (" (approved)" if r["approved"] else "") + (" (waived)" if r["waived"] else "")
                   for r in rows if r["gate"] != "G8"},
         "waivers": read_json(os.path.join(reports, "waivers.json"), []),
@@ -303,6 +358,10 @@ def cmd_final(a):
     g1 = read_json(os.path.join(a.project, "reports", "gate-G1.json"), {})
     if g1 and (g1.get("metrics") or {}).get("plan_fingerprint") != Q.plan_fingerprint(plan):
         problems.append("route or stages in plan.yaml are not the ones approved at G1: run gates.py plan and ask again")
+    if plan.get("route") == "brief":
+        for name in ("G1b", "G1c"):
+            if name not in not_ok and not brief_is_approved(a.project, name):
+                problems.append(f"working/brief.json changed after {name}: ask the user again")
     gid, files = Q.gate_id(a.project)
     if not files:
         problems.append("output/ is empty")
@@ -338,7 +397,7 @@ def cmd_final(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    cmds = {"plan": cmd_plan, "parts": cmd_parts, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
+    cmds = {"plan": cmd_plan, "parts": cmd_parts, "brief": cmd_brief, "blockout": cmd_blockout, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
             "approve": cmd_approve, "waive": cmd_waive, "verdict": cmd_verdict}
     for name in cmds:
         s = sub.add_parser(name)
@@ -347,6 +406,10 @@ def main(argv=None):
             s.add_argument("--gate", required=True)
             s.add_argument("--quote", required=True, help="what the user said, word for word")
             s.add_argument("--note")
+        if name == "approve":
+            s.add_argument("--choice", help="G1c: the blockout the user picked")
+        if name == "blockout":
+            s.add_argument("--option", nargs="+", required=True, metavar="NAME=PICTURE")
         if name == "handoff":
             s.add_argument("--agent", required=True, choices=Q.AGENTS)
         if name == "verdict":

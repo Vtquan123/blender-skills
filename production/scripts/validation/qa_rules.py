@@ -10,11 +10,11 @@ import re
 ROUTES = {                      # what the result is judged against → gates every project of that route needs
     "source": ["G0", "G1"],             # an existing model
     "reference": ["G1", "G1a", "G2a"],  # pictures and at least one real size
-    "brief": ["G1", "G1b", "G1a", "G2a"],   # words only: approved brief, chosen blockout, then as reference
+    "brief": ["G1", "G1b", "G1c", "G1a", "G2a"],    # words only: brief, chosen blockout, then as reference
 }
 AGENTS = ("qa-visual", "qa-motion", "qa-adversary")
-SIDE_REPORTS = ("motion-qa", "deform-check", "scene-contacts")      # written next to the gates, not gates themselves
-NOT_WAIVABLE = ("G1", "G1a", "G1b", "G8")
+SIDE_REPORTS = ("motion-qa", "deform-check", "scene-contacts", "stage-lock")      # written next to the gates, not gates themselves
+NOT_WAIVABLE = ("G1", "G1a", "G1b", "G1c", "G8")
 VERDICTS = ("PASS", "PASS WITH NOTES", "FAIL")
 MODES = ("subagent", "fresh_session", "self_check")
 MAX_FAILED_ROUNDS = 3           # the first judgement and two rounds of fixes
@@ -58,7 +58,7 @@ def required_gates(plan):
 def required_agents(plan):
     """qa-adversary always; the specialists only where their subject exists. Order = order to run them in."""
     stages, out = enabled_stages(plan), []
-    if plan.get("route") in ("reference", "brief") or plan.get("scene"):
+    if plan.get("route") in ("reference", "brief") or plan.get("scene") or plan.get("compare_pictures"):
         out.append("qa-visual")
     if "rig" in stages or "animation" in stages:
         out.append("qa-motion")
@@ -68,6 +68,7 @@ def required_agents(plan):
 def plan_fingerprint(plan):
     """The parts of the plan the user approves at G1. Decisions and notes may still grow afterwards."""
     core = {"route": plan.get("route"), "scene": bool(plan.get("scene")), "strategy": plan.get("strategy"),
+            "compare_pictures": bool(plan.get("compare_pictures")),
             "stages": [[s.get("id"), bool(s.get("enabled")), s.get("gate")] for s in plan.get("stages") or []]}
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
@@ -112,6 +113,36 @@ def keep_history(path):
         while os.path.exists(f"{path[:-5]}.{n}.json"):
             n += 1
         os.replace(path, f"{path[:-5]}.{n}.json")
+
+
+def brief_problems(b):
+    """(errors, unknown) of working/brief.json."""
+    if not isinstance(b, dict):
+        return ["brief.json must be an object"], []
+    err = []
+    if str(b.get("notes", "")).startswith("EXAMPLE"):
+        err.append("this is still the example from the template: replace every value, then the notes")
+    for k in ("asset", "request"):
+        if not isinstance(b.get(k), str) or not b[k].strip():
+            err.append(f"{k} is empty")
+    if b.get("subject") not in ("measurable", "organic"):
+        err.append("subject must be measurable (could be measured with a ruler) or organic (has to be sculpted)")
+    size = b.get("size_m")
+    if not isinstance(size, list) or len(size) != 3:
+        err.append("size_m must be [x, y, z] in metres; use null for a side that is not known")
+    elif not any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in size):
+        err.append("size_m needs at least one real size")
+    elif any(v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0) for v in size):
+        err.append("size_m: sizes are numbers above 0, or null")
+    for k in ("must_have", "must_not"):
+        if not isinstance(b.get(k), list) or not all(isinstance(v, str) and v.strip() for v in b[k]):
+            err.append(f"{k} must be a list of texts" + (" (may be empty)" if k == "must_not" else ""))
+    if b.get("must_have") == []:
+        err.append("must_have is empty: nobody could say whether the result is right")
+    unknown = [k for k in ("use", "style", "colors") if b.get(k) in (None, "", [])]
+    if isinstance(size, list) and None in size:
+        unknown.append("size_m")
+    return err, unknown
 
 
 def request_sections(text):

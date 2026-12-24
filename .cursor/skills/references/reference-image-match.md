@@ -4,6 +4,8 @@
 
 Goal: produce a Blender result that is **visually similar** to the reference — silhouette, proportions, materials, lighting, camera, and mood. "Exact" pixel match is not realistic; **iterative visual convergence** is.
 
+In Production Mode this is the detail behind `../blender-director/references/route-reference.md`, which sets the order, the approvals and the stage lock.
+
 ## Golden Rules
 
 1. **Analyze the reference BEFORE any Blender operations** — output a Reference Analysis (see template below).

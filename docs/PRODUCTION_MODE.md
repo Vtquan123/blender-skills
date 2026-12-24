@@ -30,6 +30,16 @@ Edit `output-spec.yaml` (or let the agent ask you): target devices, triangle/tex
 
 Then ask the agent: *"Run Production Mode on ~/3d-production/projects/calico_cat"*.
 
+### Three ways to start
+
+| You have | Command | You decide before the detail work |
+|----------|---------|-----------------------------------|
+| A model | `--source model.glb` | The plan |
+| A picture | `--from-reference side.png front.png` | The plan, the parts list, then shape, materials and light one after the other |
+| An idea | `--from-brief "a small wooden stool"` | The brief, one of two or three rough shapes, the parts list |
+
+For a character or an animal without a model, first get a mesh (sculpt or an AI generator), then `--source mesh.glb --pictures front.png`. All ways end with the same export, checks and independent review. An approved stage is locked: `stage_lock.py` reports when a later stage changed it.
+
 ### Starting from a picture instead of a model
 
 ```bash
@@ -73,6 +83,8 @@ Category presets (`production/presets/categories/`) are only starting values; wh
 | When | You are asked |
 |------|---------------|
 | After analysis | Only what the measurement cannot settle: how it should move (when two archetypes score close), which end is the front, whether to cut fused parts (wheels, lid) so they can move, where a hinge is, which clips — each question shows the measurement and a recommended answer; answers are kept in `plan.yaml → decisions` |
+| G1b (built from words) | Approve the brief: size, must-haves, what is ruled out |
+| G1c (built from words) | Pick one of the rough shapes |
 | G1a (built from a picture) | Approve the parts list: sizes, positions, how parts join |
 | G1 | Approve the plan (stages, budgets, clips) |
 | Joint placement / G4a | Approve the skeleton and the wireframe at each joint (`reports/img/G4a_*.png`) |
