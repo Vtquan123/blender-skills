@@ -9,6 +9,42 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Three routes** — a guide of its own for each way to start: `route-source.md` (existing model),
+  `route-reference.md` (pictures), `route-brief.md` (words only). They differ until the shape is approved and share
+  everything after it.
+- `project_init.py --from-brief`, `working/brief.json`, `gates.py brief` (gate G1b) and `gates.py blockout` (gate G1c:
+  the user picks one of two or three rough shapes). A changed brief needs both approvals again.
+- `project_init.py --source mesh.glb --pictures …` for a generated or sculpted mesh that has to match pictures.
+- **Stage lock** — `production/scripts/blender/stage_lock.py`: proves that a later stage left geometry, layout,
+  materials, lights or camera of an approved stage alone; G8 reads the result. `run_stage_lock_tests.py`.
+- **QA agents and adversarial review** — `.claude/agents/`: `qa-adversary` looks for reasons not to ship, measures the
+  delivered files again and gives the final verdict; required for every delivery. `qa-visual` (built from pictures or
+  words, scenes) and `qa-motion` (rigs, clips) run before it where they apply. Three FAIL verdicts stop the loop and
+  the user decides. Guide: `qa-review/references/adversarial-review.md`.
+- `gates.py handoff`: the INPUT for an agent, taken from the project files, without the build history.
+- `production/scripts/blender/qa_shots.py`: six views, close-ups, clip frames and a comparison with the source,
+  rendered from the delivered file, plus its measurements.
+- `scripts/check_skills.py` also checks the agents.
+- `production/tests/run_qa_shots_tests.py`. Trial: on a stool with two planted defects (one leg 8 mm short, underside
+  missing) every automatic gate passed and `qa-adversary` found both; on the sound stool it reported no model defect.
+
+### Changed (G8 is stricter: read this before finishing an older project)
+- `gates.py final` (G8) now checks what its description promised. It fails when a gate the plan requires is missing,
+  when G6 or G7 measured another file than the one in `output/`, when `motion-qa`, `deform-check` or
+  `scene-contacts` failed, or when the plan changed after G1. Before, a project with only G1 passed.
+- `plan.yaml` has `route: source | reference | brief` and `scene`. Older projects: add `route: source`, run
+  `gates.py plan` and approve G1 again.
+- `gates.py approve` needs `--quote` with the user's own words. New: `waive` (accept one failing result, also with a
+  quote), `id` (checksum over `output/`), `verdict` (store a QA verdict that names the files it judged).
+- `runtime_check.mjs` (G7) gives `needs_review` when a measured value has no threshold, as documented. It gave `pass`.
+- G1 asks for a texture size only when the project has a surface stage or targets the web.
+
+### Fixed
+- `gates.py` ignored every gate when the project path held a dot (`cat.v2`), so G8 passed with failing gates.
+- Gate results written by the Blender and Node scripts overwrote the earlier ones; they are now kept as history.
+- `production/tests/run_gate_tests.py`: 72 checks, plain Python.
+
+### Added
 - **Camera match** — `production/scripts/blender/camera_match.py`: solves camera position, rotation and lens from
   world ↔ pixel pairs of a reference image, together with unknown sizes (`"?wall_h"`). `locate` reads positions and
   heights off the picture through the camera, `check` reports the reprojection error. Reports per-point residuals,

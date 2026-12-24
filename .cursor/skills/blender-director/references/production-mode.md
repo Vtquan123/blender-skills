@@ -5,6 +5,18 @@
 
 Production Mode is the spec-driven pipeline for **existing assets**. It reuses the specialist skills of this pack, adds three skills (`asset-intake`, `deformation-prep`, `web-export`), and drives Blender only through the connected Blender MCP.
 
+## 0. Choose the Route First
+
+The first half depends on what the result is judged against; the second half is the same for all.
+
+| The user gives | `route` | Guide | Gates of the route |
+|----------------|---------|-------|--------------------|
+| A model file | `source` | `route-source.md` | G0, G1 |
+| Pictures, no model | `reference` | `route-reference.md` | G1, G1a, G2a |
+| Words only | `brief` | `route-brief.md` | G1, G1b, G1c, G1a, G2a |
+
+Characters and animals without a model: get a mesh first (sculpt or generator), then `source` with `--pictures`. Several objects composed together: any route with `scene: true`. A route can lead into another one; then start a new project and take the request along.
+
 ## 1. Inputs and Outputs
 
 | Item | Who writes it | Where |
@@ -52,6 +64,15 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | Engine target | Matching engine export skill |
 | Pose not neutral (intake `pose_hint`) | Ask user: rig as-is, re-pose, or supply a neutral-pose asset |
 
+## 3a. The Shared Second Half
+
+From an approved shape on, every route runs the same stages, as far as `plan.yaml` enables them:
+
+`surface` (G3) → `rig` (G4a–c) → `animation` (G5) → `lod` → `export` (G6, G7) → `report.md` → QA agents → user → `gates.py final` (G8)
+
+- After an approved stage take a snapshot with `stage_lock.py` and verify the next one (`route-reference.md`). It works on every route.
+- The QA agents judge against what the route names: the original, the pictures, or the brief and the chosen blockout.
+
 ## 4. Gates
 
 | Gate | After | Automatic checks (script → JSON) | Default approval |
@@ -59,6 +80,8 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | G0 | Intake | File imports; no missing images; units, scale, orientation recorded; weld result | No |
 | G1 | Plan | Required spec fields present; strategy consistent with category | **Yes** |
 | G1a | Parts list (built from a reference) | Ids, attach chain, numbers that contradict each other (`gates.py parts`) | **Yes** |
+| G1b | Brief (words only) | Request, at least one real size, must-haves (`gates.py brief`); bound to that version of `working/brief.json` | **Yes** |
+| G1c | Blockout (words only) | Two or three rough shapes shown (`gates.py blockout`) | **Yes**, the user picks one |
 | G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |
@@ -68,9 +91,12 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | G5 | Animation | All clips present; fps/frame range; loop seam delta; foot slide; skin folds over each clip (`deform_check.py`); limb reach, joint pops, jitter, skin under floor, closing key (`motion_qa.py`; fixes with `anim_curves.py`); similarity sheet vs source | Spec |
 | G6 | Export | glTF-Validator 0 errors; axis/scale; clip names; one skeleton root, no B-Bones, no deform scale (`game_skeleton.py` audit; engines: export rig) | No |
 | G7 | Web | File size, draw calls, texture memory; headless three.js load + play every clip; Blender↔three.js vertex check (skinned and rigid meshes); every clip moves | No |
-| G8 | Deliver | Report complete; `input/` checksums unchanged | User reads report |
+| QA | Independent review | Verdicts of `qa-visual`, `qa-motion` (where they apply) and always `qa-adversary`, about the files in `output/` (`../../qa-review/references/adversarial-review.md`) | Majors are shown to the user |
+| G8 | Deliver | Every gate the plan requires is there and passed, approved or waived; the files in `output/` are the ones that were judged; `input/` checksums unchanged; report complete | User reads report |
 
 Thresholds come from `output-spec.yaml → acceptance`. A missing threshold means "report the value, do not judge" — never invent one.
+
+Which gates are required follows from `route` and the enabled stages in `plan.yaml`; approvals and waivers hold the user's own words (`../../qa-review/references/production-gates.md`).
 
 Gate runner: `production/scripts/validation/gates.py`. Each gate writes `reports/gate-<id>.json`:
 
@@ -154,7 +180,7 @@ Tools: `review_notes.py` (`publish`, `serve`, `stop`, `context`, `reply`) — `.
 3. **Yes →** keep the server running, open the page for the user (built-in browser pane, or give the URL), set the
    clip and frame of interest, and wait. Read their pins with `context`; never guess a spot from a screenshot.
 4. **When the gate is closed** (approved or sent back), `stop` the server unless the user is still using it, and
-   say so. Record in the gate approval note whether the viewer was used (`--note "... viewer: agent + user"`).
+   say so. Record in the gate approval note whether the viewer was used (`--quote "<what the user said>" --note "viewer: agent + user"`).
 
 The headless runtime check (G7, `runtime_check.mjs`) stays: it measures, the viewer is where people and the agent
 look.

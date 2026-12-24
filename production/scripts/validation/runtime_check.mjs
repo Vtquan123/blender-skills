@@ -13,6 +13,7 @@ import { dirname, resolve, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { chromium } from 'playwright';
+import { fileSha256, writeGate } from '../node/gate_file.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');                 // production/
@@ -154,7 +155,12 @@ if (th.max_vertex_dev_m != null && metrics.max_vertex_dev_m != null && metrics.m
 if (metrics.page_errors.length) fails.push('page_errors');
 // a clip that moves nothing in three.js (wrong slot, dropped channels, empty bake) is a failure, not a pass
 for (const [name, c] of Object.entries(metrics.clips_detail || {})) if (c.motion_m != null && c.motion_m < 1e-4) fails.push(`static_clip:${name}`);
-const gate = { gate: 'G7', status: fails.length ? 'fail' : 'pass', metrics, thresholds: th, failing: fails, at: new Date().toISOString() };
-if (args.gate) { mkdirSync(dirname(resolve(args.gate)), { recursive: true }); writeFileSync(args.gate, JSON.stringify(gate, null, 2)); }
+// a measured value without a limit is the user's decision, never a silent pass
+const unset = ['file_size_mb_max', 'draw_calls_max', ...(metrics.max_vertex_dev_m != null ? ['max_vertex_dev_m'] : [])]
+  .filter(k => th[k] == null);
+const gate = { gate: 'G7', status: fails.length ? 'fail' : unset.length ? 'needs_review' : 'pass', file: glbPath,
+  file_sha256: fileSha256(glbPath), metrics, thresholds: th, failing: fails,
+  notes: unset.length ? [`thresholds not set in output-spec (not assumed): ${unset.join(', ')}`] : [], at: new Date().toISOString() };
+if (args.gate) writeGate(args.gate, gate);
 console.log(JSON.stringify(gate, null, 2));
 process.exit(fails.length ? 1 : 0);

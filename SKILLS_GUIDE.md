@@ -236,6 +236,14 @@ blender-director → reference-image-match.md
   → visual-match-checklist → qa-review
 ```
 
+### Which Production Route?
+```
+Model file     → blender-director/references/route-source.md      judged against the original
+Picture        → blender-director/references/route-reference.md   judged against the picture
+Words only     → blender-director/references/route-brief.md       judged against the brief and the chosen blockout
+All three      → shared second half → QA agents (qa-visual, qa-motion, qa-adversary) → G8
+```
+
 ### Existing Model → Animated Web GLB (Production Mode)
 ```
 blender-director (ANALYZE → PLAN → PRODUCTION → EXPORT)

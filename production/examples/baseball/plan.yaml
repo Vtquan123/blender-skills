@@ -1,5 +1,7 @@
 # Production Plan — baseball
 project: baseball
+route: source
+scene: false
 strategy: rigid_whole/round
 structure: reports/structure.json
 decisions:

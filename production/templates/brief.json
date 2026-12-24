@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "notes": "EXAMPLE (a stool): replace every value, then these notes. Guide: .claude/skills/blender-director/references/route-brief.md. null = the user has not decided: ask once, all questions together, do not guess.",
+  "asset": "stool",
+  "request": "a small wooden stool for the kitchen of my game",
+  "subject": "measurable",
+  "use": "game prop, seen from 1-3 m",
+  "size_m": [0.4, 0.4, 0.45],
+  "style": "low poly, warm, slightly rounded",
+  "colors": ["#B5834A", "#8A5A2B"],
+  "must_have": ["round seat", "4 legs", "ring between the legs"],
+  "must_not": ["backrest"]
+}

@@ -11,6 +11,14 @@ Model built from a reference instead of an existing file (parts list, gates G1a 
 
 copies the pictures into input/, adds working/parts.json (example to replace) and turns the intake stage off.
 
+Model built from a description only (brief, gates G1b and G1c, then the parts list):
+
+    python3 production/scripts/project_init.py --workspace ~/3d-production-workspace --name stool \
+        --from-brief "a small wooden stool for the kitchen of my game" [--preset ...]
+
+A generated or sculpted mesh that has to match pictures: --source mesh.glb --pictures front.png side.png
+(route source, and qa-visual compares with the pictures).
+
 Creates projects/<name>/{input,working,output,textures,reports,checkpoints}, PROJECT.md (project memory, read
 first by the agent) and working/recipe.json (rebuild steps), COPIES the source into
 input/ (the original is never moved or modified), records its SHA-256, and writes:
@@ -57,17 +65,21 @@ def main(argv=None):
     kind = ap.add_mutually_exclusive_group(required=True)
     kind.add_argument("--source", help="existing model file")
     kind.add_argument("--from-reference", nargs="+", metavar="IMAGE", help="build from these reference pictures")
+    kind.add_argument("--from-brief", metavar="REQUEST", help="build from words: what the user asked for, word for word")
+    ap.add_argument("--pictures", nargs="+", default=[], metavar="IMAGE", help="with --source: what it has to look like")
     ap.add_argument("--preset", help="web-mobile | web-desktop | web-hero (file in production/presets)")
     ap.add_argument("--category", help="file in production/presets/categories")
     a = ap.parse_args(argv)
 
-    sources = [os.path.abspath(os.path.expanduser(p)) for p in ([a.source] if a.source else a.from_reference)]
+    sources = [os.path.abspath(os.path.expanduser(p)) for p in ([a.source] if a.source else a.from_reference or []) + a.pictures]
     for src in sources:
         if not os.path.isfile(src):
             sys.exit(f"source not found: {src}")
+    if a.pictures and not a.source:
+        sys.exit("--pictures goes with --source; use --from-reference to build from pictures")
     names = [os.path.basename(s) for s in sources]
     if len(set(names)) != len(names):
-        sys.exit(f"reference pictures need different file names: {names}")
+        sys.exit(f"input files need different file names: {names}")
     proj = os.path.join(os.path.abspath(os.path.expanduser(a.workspace)), "projects", a.name)
     for d in SUBDIRS:
         os.makedirs(os.path.join(proj, d), exist_ok=True)
@@ -112,12 +124,26 @@ def main(argv=None):
     if not os.path.exists(plan_path):
         text = open(os.path.join(TPL, "plan.yaml")).read()
         if a.from_reference:
+            text = text.replace("route: source   ", "route: reference")
             text = text.replace("{id: intake,    enabled: true, ", "{id: intake,    enabled: false,")
             text = text.replace("{id: geometry,  enabled: false, skill: null,               gate: G2, ",
                                 "{id: geometry,  enabled: true,  skill: null,               gate: [G1a, G2a, G2],")
+        if a.from_brief:
+            text = text.replace("route: source", "route: brief ")
+            text = text.replace("{id: intake,    enabled: true, ", "{id: intake,    enabled: false,")
+            text = text.replace("{id: geometry,  enabled: false, skill: null,               gate: G2, ",
+                                "{id: geometry,  enabled: true,  skill: null,               gate: [G1b, G1c, G1a, G2a, G2],")
+        if a.pictures:
+            text = text.replace("scene: false", "compare_pictures: true    # input/ holds pictures the result has to match\nscene: false", 1)
         open(plan_path, "w").write(text)
+    brief_path = os.path.join(proj, "working", "brief.json")
+    if a.from_brief and not os.path.exists(brief_path):
+        brief = json.load(open(os.path.join(TPL, "brief.json"), encoding="utf-8"))
+        brief.update(asset=a.name, request=a.from_brief)
+        with open(brief_path, "w", encoding="utf-8") as fh:
+            json.dump(brief, fh, indent=2, ensure_ascii=False)
     parts_path = os.path.join(proj, "working", "parts.json")
-    if a.from_reference and not os.path.exists(parts_path):
+    if (a.from_reference or a.from_brief) and not os.path.exists(parts_path):
         text = open(os.path.join(TPL, "parts.json")).read()       # text, to keep one line per part
         text = text.replace('"asset": "stool"', f'"asset": {json.dumps(a.name)}')
         text = text.replace('"references": []', f'"references": {json.dumps([f"input/{n}" for n in names])}')
@@ -127,6 +153,9 @@ def main(argv=None):
     pm = os.path.join(proj, "PROJECT.md")
     if not os.path.exists(pm):
         t = open(os.path.join(TPL, "PROJECT.md")).read()
+        if a.from_brief:
+            t = t.replace("`input/{{source}}` (SHA-256 in `input/MANIFEST.json`, never modified)", "words (`working/brief.json`)")
+            t = t.replace("_(what the user asked for, copied from the chat; the QA agents judge against this)_", f'"{a.from_brief}"')
         t = (t.replace("{{name}}", a.name).replace("{{source}}", "`, `input/".join(names))
               .replace("{{created}}", datetime.now().strftime("%Y-%m-%d")))
         open(pm, "w").write(t)
@@ -143,7 +172,10 @@ def main(argv=None):
 
     done = {"ok": True, "project_dir": proj}
     if a.source:
-        done.update(input=dst, sha256=dst_hash)
+        first = manifest["files"][names[0]]
+        done.update(input=os.path.join(proj, "input", names[0]), sha256=first["sha256"])
+    elif a.from_brief:
+        done.update(brief=brief_path, parts=parts_path)
     else:
         done.update(input=[os.path.join(proj, "input", n) for n in names], parts=parts_path)
     print(json.dumps(done, indent=2))

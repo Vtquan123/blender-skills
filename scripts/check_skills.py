@@ -7,6 +7,7 @@ Checks every skill under .claude/skills/:
   * every `related-skills` entry is an existing skill
   * every referenced file path (references/*.md, ../other/references/*.md,
     docs/*, production/*) resolves
+  * agents under .claude/agents/ have a name and a description and are listed in plugin.json
   * .cursor/skills/ is an exact mirror of .claude/skills/ (unless --no-mirror)
 
 Usage:
@@ -126,6 +127,25 @@ def tree_hashes(base: str) -> dict:
     return out
 
 
+def check_agents(errors: list) -> int:
+    """Agents have name and description, the name matches the file, and plugin.json lists each of them."""
+    base = os.path.join(ROOT, ".claude", "agents")
+    names = sorted(n for n in os.listdir(base) if n.endswith(".md")) if os.path.isdir(base) else []
+    with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as fh:
+        listed = set(json.load(fh).get("agents") or [])
+    for n in names:
+        with open(os.path.join(base, n), encoding="utf-8") as fh:
+            fm, err = parse_frontmatter(fh.read())
+        if err:
+            errors.append(f"agents/{n}: {err}")
+        elif fm.get("name") != n[:-3] or not fm.get("description"):
+            errors.append(f"agents/{n}: needs name '{n[:-3]}' and a description")
+    want = {f"./.claude/agents/{n}" for n in names}
+    for path in sorted(want ^ listed):
+        errors.append(f"plugin.json agents and .claude/agents differ: {path}")
+    return len(names)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", action="store_true", help="print a JSON report")
@@ -187,6 +207,8 @@ def main() -> int:
             if fname.endswith(".md"):
                 shared_files += 1
                 check_refs(os.path.join(shared_dir, fname), shared_dir, errors, f"references/{fname}")
+
+    agents = check_agents(errors)
 
     mirror = None
     if not args.no_mirror and os.path.isdir(MIRROR):

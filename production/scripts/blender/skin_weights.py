@@ -464,5 +464,5 @@ def run(args: dict) -> dict:
                         m["verts_over_max_influences"] == 0 and m["unnormalized_verts"] == 0) else "fail"
     gate = {"gate": "G4b", "status": status, "metrics": m, "notes": notes, "at": C.now_iso()}
     if args.get("project_dir"):
-        C.write_json(os.path.join(args["project_dir"], "reports", "gate-G4b.json"), gate)
+        C.write_gate(os.path.join(args["project_dir"], "reports", "gate-G4b.json"), gate)
     return C.result_ok(gate=gate, **out)

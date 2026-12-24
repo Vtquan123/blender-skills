@@ -211,7 +211,7 @@ def run(args: dict) -> dict:
                                                  header="MEASURED by production/scripts/blender/intake.py - do not edit")
             if keep and args.get("save_checkpoint", True):
                 gate["checkpoint"] = C.save_checkpoint(project_dir, 1, "intake")
-            written["gate"] = C.write_json(os.path.join(rep, "gate-G0.json"), gate)
+            written["gate"] = C.write_gate(os.path.join(rep, "gate-G0.json"), gate)
             C.update_state(project_dir, "intake", "passed" if gate["status"] == "pass" else "failed",
                            gate="G0", checkpoint=gate.get("checkpoint"))
 

@@ -58,7 +58,7 @@ project_init.py --from-reference → fill parts.json → gates.py parts → user
 1. **Start:** `python3 production/scripts/project_init.py --workspace <dir> --name stool --from-reference side.png front.png`
 2. **Fill `working/parts.json`** (fields below). A number you cannot read is `null`; ask for it, never guess.
 3. **Check the numbers:** `python3 production/scripts/validation/gates.py parts --project <project>`. It reports duplicate ids, broken attach chains and contradictions, such as two parts that are said to touch while their boxes are 3 cm apart, or an overall size that differs from the sum of the parts.
-4. **Approve:** show the user the list as a table with the open `null` values. After a yes: `gates.py approve --project <project> --gate G1a`. The approval holds for that exact file; an edited list must be checked and approved again.
+4. **Approve:** show the user the list as a table with the open `null` values. After a yes: `gates.py approve --project <project> --gate G1a --quote "<what the user said>"`. The approval holds for that exact file; an edited list must be checked and approved again.
 5. **Build one part at a time**, each as its own object with the name from `object`. Keep the code in `working/scripts/` with a `run(args) -> dict` function that reads `parts.json`, and add it to `working/recipe.json` as `"script": "${project}/working/scripts/<name>.py"`, so the model can be rebuilt. Compare it with the reference after each part, at most 3 fix rounds, then show the user what is left.
 6. **Measure the assembly** in Blender:
 
