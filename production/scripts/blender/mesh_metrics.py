@@ -186,7 +186,7 @@ def run(args: dict) -> dict:
         if gate is None:
             return C.result_error(f"unknown gate {args['gate']}; use G2 or G3")
         if args.get("project_dir"):
-            C.write_json(os.path.join(args["project_dir"], "reports", f"gate-{gate['gate']}.json"), gate)
+            C.write_gate(os.path.join(args["project_dir"], "reports", f"gate-{gate['gate']}.json"), gate)
         out["gate"] = gate
     return C.result_ok(**out)
 

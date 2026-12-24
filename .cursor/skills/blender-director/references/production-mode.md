@@ -68,9 +68,11 @@ The planner enables stages from **intake facts × output spec**. It never enable
 | G5 | Animation | All clips present; fps/frame range; loop seam delta; foot slide; skin folds over each clip (`deform_check.py`); limb reach, joint pops, jitter, skin under floor, closing key (`motion_qa.py`; fixes with `anim_curves.py`); similarity sheet vs source | Spec |
 | G6 | Export | glTF-Validator 0 errors; axis/scale; clip names; one skeleton root, no B-Bones, no deform scale (`game_skeleton.py` audit; engines: export rig) | No |
 | G7 | Web | File size, draw calls, texture memory; headless three.js load + play every clip; Blender↔three.js vertex check (skinned and rigid meshes); every clip moves | No |
-| G8 | Deliver | Report complete; `input/` checksums unchanged | User reads report |
+| G8 | Deliver | Every gate the plan requires is there and passed, approved or waived; the files in `output/` are the ones that were judged; `input/` checksums unchanged; report complete | User reads report |
 
 Thresholds come from `output-spec.yaml → acceptance`. A missing threshold means "report the value, do not judge" — never invent one.
+
+Which gates are required follows from `route` and the enabled stages in `plan.yaml`; approvals and waivers hold the user's own words (`../../qa-review/references/production-gates.md`).
 
 Gate runner: `production/scripts/validation/gates.py`. Each gate writes `reports/gate-<id>.json`:
 
@@ -154,7 +156,7 @@ Tools: `review_notes.py` (`publish`, `serve`, `stop`, `context`, `reply`) — `.
 3. **Yes →** keep the server running, open the page for the user (built-in browser pane, or give the URL), set the
    clip and frame of interest, and wait. Read their pins with `context`; never guess a spot from a screenshot.
 4. **When the gate is closed** (approved or sent back), `stop` the server unless the user is still using it, and
-   say so. Record in the gate approval note whether the viewer was used (`--note "... viewer: agent + user"`).
+   say so. Record in the gate approval note whether the viewer was used (`--quote "<what the user said>" --note "viewer: agent + user"`).
 
 The headless runtime check (G7, `runtime_check.mjs`) stays: it measures, the viewer is where people and the agent
 look.

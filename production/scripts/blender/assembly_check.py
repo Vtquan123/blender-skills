@@ -462,5 +462,5 @@ def run(args: dict) -> dict:
     if project:
         rep = os.path.join(project, "reports")
         out["written"] = [C.write_json(os.path.join(rep, "assembly.json"), out),
-                          C.write_json(os.path.join(rep, "gate-G2a.json"), gate)]
+                          C.write_gate(os.path.join(rep, "gate-G2a.json"), gate)]
     return C.result_ok(**out)

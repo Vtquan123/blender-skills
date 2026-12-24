@@ -8,6 +8,22 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 
 ## [Unreleased]
 
+### Changed (G8 is stricter: read this before finishing an older project)
+- `gates.py final` (G8) now checks what its description promised. It fails when a gate the plan requires is missing,
+  when G6 or G7 measured another file than the one in `output/`, when `motion-qa`, `deform-check` or
+  `scene-contacts` failed, or when the plan changed after G1. Before, a project with only G1 passed.
+- `plan.yaml` has `route: source | reference | brief` and `scene`. Older projects: add `route: source`, run
+  `gates.py plan` and approve G1 again.
+- `gates.py approve` needs `--quote` with the user's own words. New: `waive` (accept one failing result, also with a
+  quote), `id` (checksum over `output/`), `verdict` (store a QA verdict that names the files it judged).
+- `runtime_check.mjs` (G7) gives `needs_review` when a measured value has no threshold, as documented. It gave `pass`.
+- G1 asks for a texture size only when the project has a surface stage or targets the web.
+
+### Fixed
+- `gates.py` ignored every gate when the project path held a dot (`cat.v2`), so G8 passed with failing gates.
+- Gate results written by the Blender and Node scripts overwrote the earlier ones; they are now kept as history.
+- `production/tests/run_gate_tests.py`: 47 checks, plain Python.
+
 ### Added
 - **Camera match** — `production/scripts/blender/camera_match.py`: solves camera position, rotation and lens from
   world ↔ pixel pairs of a reference image, together with unknown sizes (`"?wall_h"`). `locate` reads positions and

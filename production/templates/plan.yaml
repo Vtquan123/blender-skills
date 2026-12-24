@@ -2,10 +2,14 @@
 # Strategy table: .claude/skills/blender-director/references/production-mode.md §3
 
 project: null
+route: source             # what the result is judged against: source (existing model) | reference (pictures) | brief (words)
+scene: false              # true = several objects composed together: scene contacts and qa-visual are needed
 strategy: null            # archetype from reports/structure.json: rigid_whole | rigid_parts | chain_flex | skinned | morph (+ /subtype)
 structure: reports/structure.json
 decisions: []             # [{id, answer, by: user|default|measured, at}] — answers to the analysis questions
 category: null
+# gate: a gate that makes no sense for this model is skipped in the open, with a reason the user sees at G1,
+#       for example gate: ["G4a n/a (rigid, no skin)", G4b]
 stages:
   - {id: intake,    enabled: true,  skill: asset-intake,       gate: G0}
   - {id: geometry,  enabled: false, skill: null,               gate: G2,         params: {}}

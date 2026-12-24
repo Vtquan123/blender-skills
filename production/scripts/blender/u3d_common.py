@@ -49,6 +49,16 @@ def write_json(path: str, data) -> str:
     return path
 
 
+def write_gate(path: str, gate) -> str:
+    """Write a gate result; an earlier one is kept as gate-<id>.<n>.json, so a rerun never hides a failure."""
+    if os.path.exists(path):
+        n = 1
+        while os.path.exists(f"{path[:-5]}.{n}.json"):
+            n += 1
+        os.replace(path, f"{path[:-5]}.{n}.json")
+    return write_json(path, gate)
+
+
 def read_json(path: str, default=None):
     if not os.path.exists(path):
         return default

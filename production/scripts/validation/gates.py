@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
-"""Gate runner for Production Mode (plain Python 3.9+, outside Blender). `plan` requires PyYAML (pip install pyyaml).
+"""Gate runner for Production Mode (plain Python 3.9+, outside Blender).
+Requires PyYAML (pip install pyyaml), except for `parts`, `approve` and `id`.
 
     python3 production/scripts/validation/gates.py plan    --project <projects/name>
     python3 production/scripts/validation/gates.py parts   --project <dir>
-    python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a [--note "..."]
+    python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<the user's words>"
+    python3 production/scripts/validation/gates.py waive   --project <dir> --gate G2  --quote "<the user's words>"
+    python3 production/scripts/validation/gates.py id      --project <dir>
+    python3 production/scripts/validation/gates.py verdict --project <dir> --file <verdict.json>
     python3 production/scripts/validation/gates.py summary --project <dir>
     python3 production/scripts/validation/gates.py final   --project <dir>
 
-plan    → gate G1: checks output-spec.yaml for the fields the enabled stages need (never fills them in)
+plan    → gate G1: checks output-spec.yaml for the fields the enabled stages need (never fills them in), and
+          lists the gates this project has to pass; the approval holds for that route and those stages only
 parts   → gate G1a: checks working/parts.json (model built from a reference) before anything is modelled: ids, attach
           chain, and numbers that contradict each other; the user then approves the list
-approve → records the user's approval on a needs_review gate (approved_by: user + timestamp)
-summary → table of all gate files (used in the report)
-final   → gate G8: input checksums unchanged (input/MANIFEST.json), every enabled stage has a passing or
-          approved gate, report.md exists
-Metric-producing scripts (Blender/Node) write the other gates themselves.
+approve → records the user's approval on a needs_review gate, with the user's own words
+waive   → accepts one failing gate result, or one FAIL verdict, with the user's own words. A new result of that
+          gate, or a changed deliverable, is not covered
+id      → prints the gate_id: a checksum over every file in output/. It changes when a deliverable changes
+verdict → stores the verdict of a QA agent (reports/qa-<agent>.json) after checking its form and its gate_id
+summary → table of all gates, the missing ones included (used in the report)
+final   → gate G8. Fails when: an input changed, output/ is empty, a gate the plan requires is missing, failing or
+          not approved, G6 or G7 measured another file than the one in output/, a side report (motion QA, skin
+          folds, scene contacts) failed, a QA verdict is missing, FAIL or about other files, or report.md is missing
+Metric-producing scripts (Blender/Node) write the other gates themselves. Rules: qa_rules.py.
 """
 import argparse
 import glob
@@ -31,6 +41,7 @@ except ImportError:  # only `plan` reads YAML
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import parts_spec  # noqa: E402
+import qa_rules as Q  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CATS = os.path.join(REPO, "production", "presets", "categories")
@@ -41,6 +52,20 @@ def load_yaml(path):
         sys.exit("PyYAML is required: python3 -m pip install pyyaml")
     with open(path, encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
+
+
+def load_plan(project):
+    path = os.path.join(project, "plan.yaml")
+    if not os.path.exists(path):
+        sys.exit(f"{path} not found")
+    return load_yaml(path)
+
+
+def read_json(path, default=None):
+    if not os.path.exists(path):
+        return default
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
 def get(d, dotted):
@@ -54,10 +79,7 @@ def get(d, dotted):
 
 def write_gate(project, gate):
     path = os.path.join(project, "reports", f"gate-{gate['gate']}.json")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.exists(path):  # keep history
-        n = len(glob.glob(path[:-5] + ".*.json")) + 1
-        os.replace(path, path[:-5] + f".{n}.json")
+    Q.keep_history(path)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(gate, fh, indent=2, ensure_ascii=False)
     return path
@@ -66,7 +88,14 @@ def write_gate(project, gate):
 def cmd_plan(a):
     spec = load_yaml(os.path.join(a.project, "output-spec.yaml"))
     missing, conflicts, notes = [], [], []
-    for f in ("asset.name", "asset.category", "target.platform", "budgets.triangles", "budgets.textures.max_size"):
+    plan = load_plan(a.project)
+    stages = Q.enabled_stages(plan)
+    needed = ["asset.name", "target.platform", "budgets.triangles"]
+    if "surface" in stages or get(spec, "target.platform") == "web":      # a print or CAD part has no textures
+        needed.append("budgets.textures.max_size")
+    if get(spec, "asset.category") in (None, ""):
+        notes.append("no category preset: the structure analysis and the user decide")
+    for f in needed:
         if get(spec, f) in (None, ""):
             missing.append(f)
     cat = get(spec, "asset.category")
@@ -90,8 +119,13 @@ def cmd_plan(a):
             notes.append(f"clip '{c.get('name')}' has no source → source request will be sent at the animation stage")
     if get(spec, "target.platform") == "web" and (get(spec, "budgets.max_influences") or 4) > 4:
         conflicts.append("web target but budgets.max_influences > 4 (three.js reads 4)")
+    required, skipped, problems = Q.required_gates(plan)
+    conflicts += problems
+    notes += [f"{g} is skipped: {why}" for g, why in skipped]
     gate = {"gate": "G1", "status": "fail" if (missing or conflicts) else "needs_review",
-            "metrics": {"required_fields_missing": missing, "strategy_conflicts": conflicts, "family": family},
+            "metrics": {"required_fields_missing": missing, "strategy_conflicts": conflicts, "family": family,
+                        "route": plan.get("route"), "gates_required": required,
+                        "qa_agents": Q.required_agents(plan), "plan_fingerprint": Q.plan_fingerprint(plan)},
             "notes": notes + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
 
@@ -113,36 +147,96 @@ def cmd_parts(a):
 
 def cmd_approve(a):
     path = os.path.join(a.project, "reports", f"gate-{a.gate}.json")
-    if not os.path.exists(path):
+    gate = read_json(path)
+    if gate is None:
         sys.exit(f"{path} not found")
-    gate = json.load(open(path, encoding="utf-8"))
     if gate.get("status") == "fail":
-        sys.exit("cannot approve a failing gate; fix the stage or change the spec first")
+        sys.exit("cannot approve a failing gate; fix the stage, change the spec, or have the user waive it")
+    if not a.quote.strip():
+        sys.exit("--quote must hold what the user said")
     gate["approved_by"] = "user"
     gate["approved_at"] = datetime.now().astimezone().isoformat()
+    gate["approval_quote"] = a.quote.strip()
     if a.note:
         gate["approval_note"] = a.note
-    json.dump(gate, open(path, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(gate, fh, indent=2, ensure_ascii=False)
     print(json.dumps(gate, indent=2, ensure_ascii=False))
 
 
-def gate_rows(project):
+def cmd_waive(a):
+    if not a.quote.strip():
+        sys.exit("--quote must hold what the user said")
+    if a.gate in Q.NOT_WAIVABLE:
+        sys.exit(f"{a.gate} cannot be waived")
+    path = Q.result_path(a.project, a.gate)
+    if not os.path.exists(path):
+        sys.exit(f"{path} not found: only a result that exists can be waived")
+    data = read_json(path)
+    if data.get("status") != "fail" and data.get("verdict") != "FAIL":
+        sys.exit(f"{a.gate} is not failing")
+    wpath = os.path.join(a.project, "reports", "waivers.json")
+    waivers = read_json(wpath, [])
+    waivers.append({"gate": a.gate, "result_sha256": sha256(path), "user_quote": a.quote.strip(), "note": a.note,
+                    "at": datetime.now().astimezone().isoformat()})
+    with open(wpath, "w", encoding="utf-8") as fh:
+        json.dump(waivers, fh, indent=2, ensure_ascii=False)
+    print(json.dumps(waivers[-1], indent=2, ensure_ascii=False))
+
+
+def waived(project, name):
+    path = Q.result_path(project, name)
+    return os.path.exists(path) and any(
+        w.get("gate") == name and w.get("user_quote") and w.get("result_sha256") == sha256(path)
+        for w in read_json(os.path.join(project, "reports", "waivers.json"), []))
+
+
+def cmd_id(a):
+    gid, files = Q.gate_id(a.project)
+    if not files:
+        sys.exit("output/ is empty: there is nothing to judge yet")
+    print(json.dumps({"gate_id": gid, "files": files}, indent=2, ensure_ascii=False))
+
+
+def cmd_verdict(a):
+    try:
+        with open(a.file, encoding="utf-8") as fh:
+            v = json.load(fh)
+    except (OSError, ValueError) as exc:
+        sys.exit(f"cannot read the verdict: {exc}")
+    problems = Q.verdict_problems(v, Q.gate_id(a.project)[0])
+    if problems:
+        sys.exit("verdict refused:\n - " + "\n - ".join(problems))
+    path = Q.result_path(a.project, v["agent"])
+    Q.keep_history(path)
+    v["stored_at"] = datetime.now().astimezone().isoformat()
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(v, fh, indent=2, ensure_ascii=False)
+    print(json.dumps({"written": path, "verdict": v["verdict"], "gate_id": v["gate_id"]}, indent=2))
+
+
+def gate_rows(project, required=()):
     rows = []
-    for p in sorted(glob.glob(os.path.join(project, "reports", "gate-G*.json"))):
-        if p.count(".") > 1:  # history files gate-G2.1.json
-            continue
-        g = json.load(open(p, encoding="utf-8"))
-        ok = g.get("status") == "pass" or (g.get("status") == "needs_review" and g.get("approved_by"))
-        rows.append({"gate": g.get("gate"), "status": g.get("status"), "approved": bool(g.get("approved_by")),
-                     "ok": ok, "file": os.path.relpath(p, project)})
+    found = {}
+    for p in glob.glob(os.path.join(glob.escape(os.path.join(project, "reports")), "gate-G*.json")):
+        name = Q.current_gate(os.path.basename(p))        # None for history files such as gate-G2.1.json
+        if name:
+            found[name] = p
+    for name in sorted(set(found) | set(required)):
+        g = read_json(found[name]) if name in found else {"status": "missing"}
+        w = name in found and waived(project, name)
+        ok = g.get("status") == "pass" or w or (g.get("status") == "needs_review" and bool(g.get("approved_by")))
+        rows.append({"gate": name, "status": g.get("status"), "approved": bool(g.get("approved_by")), "waived": w,
+                     "ok": ok, "file": os.path.relpath(found[name], project) if name in found else None})
     return rows
 
 
 def cmd_summary(a):
-    rows = gate_rows(a.project)
-    print("| Gate | Status | Approved | OK |\n|------|--------|----------|----|")
+    rows = gate_rows(a.project, Q.required_gates(load_plan(a.project))[0])
+    print("| Gate | Status | Approved | Waived | OK |\n|------|--------|----------|--------|----|")
     for r in rows:
-        print(f"| {r['gate']} | {r['status']} | {'yes' if r['approved'] else '-'} | {'yes' if r['ok'] else 'NO'} |")
+        print(f"| {r['gate']} | {r['status']} | {'yes' if r['approved'] else '-'} | {'yes' if r['waived'] else '-'} "
+              f"| {'yes' if r['ok'] else 'NO'} |")
 
 
 def sha256(path):
@@ -164,29 +258,62 @@ def cmd_final(a):
                 changed.append(name)
     else:
         changed.append("MANIFEST.json missing")
-    rows = gate_rows(a.project)
-    not_ok = [r["gate"] for r in rows if r["gate"] != "G8" and not r["ok"]]
+    plan = load_plan(a.project)
+    required, skipped, problems = Q.required_gates(plan)
+    rows = [r for r in gate_rows(a.project, required) if r["gate"] != "G8"]
+    not_ok = [r["gate"] for r in rows if not r["ok"]]
+    g1 = read_json(os.path.join(a.project, "reports", "gate-G1.json"), {})
+    if g1 and (g1.get("metrics") or {}).get("plan_fingerprint") != Q.plan_fingerprint(plan):
+        problems.append("route or stages in plan.yaml are not the ones approved at G1: run gates.py plan and ask again")
+    gid, files = Q.gate_id(a.project)
+    if not files:
+        problems.append("output/ is empty")
+    for name in ("G6", "G7"):
+        g = read_json(os.path.join(a.project, "reports", f"gate-{name}.json"))
+        if g and g.get("file_sha256") not in files.values():
+            problems.append(f"{name} measured a file that is not in output/ now: run it again")
+    for name in Q.SIDE_REPORTS:
+        g = read_json(Q.result_path(a.project, name))
+        if g and g.get("status") == "fail" and not waived(a.project, name):
+            problems.append(f"reports/{name}.json is fail")
+    verdicts = {}
+    for agent in Q.required_agents(plan):
+        v = read_json(Q.result_path(a.project, agent))
+        verdicts[agent] = v and {k: v.get(k) for k in ("verdict", "gate_id", "mode")}
+        if v is None:
+            problems.append(f"no verdict from {agent}")
+        elif v.get("gate_id") != gid:
+            problems.append(f"{agent} judged {v.get('gate_id')}, output/ is now {gid}: judge again")
+        elif v.get("verdict") == "FAIL" and not waived(a.project, agent):
+            problems.append(f"{agent}: FAIL")
     report = os.path.exists(os.path.join(a.project, "reports", "report.md"))
-    gate = {"gate": "G8", "status": "pass" if (not changed and not not_ok and report) else "fail",
-            "metrics": {"input_checksums_ok": not changed, "changed_inputs": changed,
-                        "gates_not_ok": not_ok, "report_complete": report, "gates": rows},
+    gate = {"gate": "G8", "status": "pass" if not (changed or not_ok or problems) and report else "fail",
+            "gate_id": gid,
+            "metrics": {"input_checksums_ok": not changed, "changed_inputs": changed, "gates_required": required,
+                        "gates_not_ok": not_ok, "gates_skipped": dict(skipped), "problems": problems,
+                        "verdicts": verdicts, "report_complete": report, "files": files, "gates": rows},
             "at": datetime.now().astimezone().isoformat()}
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+    return 0 if gate["status"] == "pass" else 1
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "parts", "summary", "final"):
+    cmds = {"plan": cmd_plan, "parts": cmd_parts, "id": cmd_id, "summary": cmd_summary, "final": cmd_final,
+            "approve": cmd_approve, "waive": cmd_waive, "verdict": cmd_verdict}
+    for name in cmds:
         s = sub.add_parser(name)
         s.add_argument("--project", required=True)
-    s = sub.add_parser("approve")
-    s.add_argument("--project", required=True)
-    s.add_argument("--gate", required=True)
-    s.add_argument("--note")
+        if name in ("approve", "waive"):
+            s.add_argument("--gate", required=True)
+            s.add_argument("--quote", required=True, help="what the user said, word for word")
+            s.add_argument("--note")
+        if name == "verdict":
+            s.add_argument("--file", required=True)
     a = ap.parse_args(argv)
-    {"plan": cmd_plan, "parts": cmd_parts, "approve": cmd_approve, "summary": cmd_summary, "final": cmd_final}[a.cmd](a)
+    return cmds[a.cmd](a) or 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -316,7 +316,7 @@ def run(args: dict) -> dict:
         gates = runpy.run_path(os.path.join(SCRIPTS, "validation", "gates.py"))["main"]
         with contextlib.redirect_stdout(io.StringIO()):
             gates(["parts", "--project", proj])
-            gates(["approve", "--project", proj, "--gate", "G1a"])
+            gates(["approve", "--project", proj, "--gate", "G1a", "--quote", "ok"])
         r = check({"project_dir": proj})
         ok("g1a_then_pass", r["status"] == "pass", r["gate"])
         json.dump(spec([seat, leg], size=[450, 450, 470], budget={"triangles": 4999}), open(pj, "w"))
@@ -324,7 +324,7 @@ def run(args: dict) -> dict:
         json.dump(spec([seat, leg]), open(pj, "w"))                                      # overall size left null
         with contextlib.redirect_stdout(io.StringIO()):
             gates(["parts", "--project", proj])
-            gates(["approve", "--project", proj, "--gate", "G1a"])
+            gates(["approve", "--project", proj, "--gate", "G1a", "--quote", "ok"])
         r = check({"project_dir": proj})
         ok("undecided_number_blocks_pass", r["gate"]["metrics"]["parts_approved"] and r["status"] == "needs_review", r["gate"])
         json.dump(spec([seat, seat]), open(pj, "w"))

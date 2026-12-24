@@ -79,7 +79,7 @@ Category presets (`production/presets/categories/`) are only starting values; wh
 | Fused parts (wings in the body), action poses | Choose: keep, separate/re-pose (extra cleanup), or provide another asset |
 | Missing spec values that change geometry, rig or budget | Give the value |
 
-Record an approval: `python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --note "ok"`. Summary: `gates.py summary --project <dir>`.
+Record an approval: `python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<what you said>"`. The agent quotes you; it cannot approve on its own words. To accept a failing result as it is: `gates.py waive`. Summary: `gates.py summary --project <dir>`.
 
 ## 5. Outputs
 
@@ -104,7 +104,9 @@ Example (test run, calico cat): 58 MB / 1.94 M triangles → 0.94 MB / 23.8 k tr
 |---------|-------------|
 | Agent cannot reach Blender | Blender closed, add-on not running, Online Access off, or two add-ons on port 9876 ([setup](BLENDER_MCP_SETUP.md)) |
 | A long step "times out" | The MCP client stopped waiting (~80 s) but Blender continues (first GPU bake compiles kernels). Wait for the output files; do not run it twice |
-| G1 fails | A required spec field is missing (e.g. `asset.real_size_m` for creatures) |
+| G1 fails | A required spec field is missing (e.g. `asset.real_size_m` for creatures), or `plan.yaml` has no `route` (older projects: add `route: source`) |
+| G8 fails with "judge again" or "measured a file that is not in output/" | A deliverable changed after it was checked; run G6, G7 and the QA review again |
+| G8 fails with "not the ones approved at G1" | Route or stages changed after the approval (or G1 was approved before `route` existed): run `gates.py plan` and approve again |
 | G4a fails on a joint | The joint sits outside the limb or the mesh lacks loops there; move the joint (`rig_fit.py` overrides) and rebuild the deform mesh |
 | G4b fails "weights collapsed" | The rig does not overlap the mesh; regenerate the rig (the metarig transform must be applied) |
 | Head or ears move with a leg | Same as above; never fix this by painting weights first |

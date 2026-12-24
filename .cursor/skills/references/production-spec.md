@@ -88,6 +88,8 @@ structure: reports/structure.json
 decisions:                          # answers to the analysis questions (never asked twice on resume)
   - {id: forward, answer: X, by: user, at: 2026-11-20T15:00}
   - {id: clips, answer: [idle, walk], by: user}
+route: source             # source | reference | brief: what the result is judged against
+scene: false              # true = several objects composed together
 stages:
   - {id: intake,    enabled: true,  skill: asset-intake,     gate: G0}
   - {id: geometry,  enabled: true,  skill: deformation-prep, gate: G4a, params: {method: retopo}}

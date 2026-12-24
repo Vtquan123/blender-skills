@@ -153,5 +153,5 @@ def run(args: dict) -> dict:
     if args.get("project_dir"):
         rep = os.path.join(args["project_dir"], "reports")
         C.write_json(os.path.join(rep, "joint-report.json"), out)
-        C.write_json(os.path.join(rep, "gate-G4a.json"), gate)
+        C.write_gate(os.path.join(rep, "gate-G4a.json"), gate)
     return C.result_ok(**out)

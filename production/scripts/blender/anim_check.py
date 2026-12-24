@@ -120,5 +120,5 @@ def run(args: dict) -> dict:
             "metrics": {"clips": clips, "missing": missing}, "thresholds": th, "notes": problems
             + ["similarity to source is approved by the user from the side-by-side sheet"], "at": C.now_iso()}
     if args.get("project_dir"):
-        C.write_json(os.path.join(args["project_dir"], "reports", "gate-G5.json"), gate)
+        C.write_gate(os.path.join(args["project_dir"], "reports", "gate-G5.json"), gate)
     return C.result_ok(gate=gate)

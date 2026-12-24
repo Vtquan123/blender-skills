@@ -112,6 +112,7 @@ def main(argv=None):
     if not os.path.exists(plan_path):
         text = open(os.path.join(TPL, "plan.yaml")).read()
         if a.from_reference:
+            text = text.replace("route: source   ", "route: reference")
             text = text.replace("{id: intake,    enabled: true, ", "{id: intake,    enabled: false,")
             text = text.replace("{id: geometry,  enabled: false, skill: null,               gate: G2, ",
                                 "{id: geometry,  enabled: true,  skill: null,               gate: [G1a, G2a, G2],")
