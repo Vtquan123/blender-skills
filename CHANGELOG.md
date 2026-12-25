@@ -17,7 +17,7 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
   seams. Writes a clay sheet of the worst places.
 - `skin_metrics.py`: folds, sharp folds, faces through each other (exact test, no false alarms from faces in one
   plane), open seams, stretch, and a fingerprint of rig and skin.
-- `production/tests/run_skin_qa_tests.py`: 35 checks, planted faults, no assets. `run_gate_tests.py`: 116 checks.
+- `production/tests/run_skin_qa_tests.py`: 38 checks, planted faults, no assets. `run_gate_tests.py`: 116 checks.
   Field test: a cat rig that the user had rejected for folding legs had shown nothing failing in the old G4a–G4c; it now fails G4d in 294
   of 375 poses. Its repaired version is clean on nearly all single joints and still fails 204 combined poses.
 
