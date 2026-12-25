@@ -10,6 +10,7 @@ decisions: []             # [{id, answer, by: user|default|measured, at}] — an
 category: null
 # gate: a gate that makes no sense for this model is skipped in the open, with a reason the user sees at G1,
 #       for example gate: ["G4a n/a (rigid, no skin)", G4b]
+# Skin that bends (G4c) also needs G1d (approved motion limits) and G4d (combined poses): added by gates.py
 stages:
   - {id: intake,    enabled: true,  skill: asset-intake,       gate: G0}
   - {id: geometry,  enabled: false, skill: null,               gate: G2,         params: {}}

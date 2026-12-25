@@ -5,7 +5,7 @@ evaluates the deformed mesh at each limit and measures per joint:
   volume_loss       max(0, 1 - cross-section hull area at limit / at rest) on the joint bisector plane
   pinch             1 - (closest band vertex to the posed joint centre at limit / same at rest)
   stretch_max       max edge-length ratio limit/rest inside the joint band
-  self_intersections overlapping non-adjacent face pairs touching the band (BVH)
+  self_intersections overlapping non-adjacent face pairs touching the band (BVH) that do not overlap at rest
 Worst frames are returned so the agent can capture the contact sheet with the MCP screenshot tool.
 
 args:
@@ -17,7 +17,9 @@ args:
     frames_per_step (int, 8)
     fk           (bool, True)      set every "IK_FK" custom property (Rigify limbs) to 1.0 = FK for the test,
                                    so rotating *_fk controls moves the limbs; previous values are restored
-    thresholds   (dict)            {"volume_loss_max": .., "pinch_max": .., "stretch_max": .., "self_intersections_max": ..}
+    thresholds   (dict)            output-spec.yaml → acceptance.G4c. Empty = the built-in limits (motion_rules.LIMITS["G4c"]);
+                                   a looser value needs a reason: {"stretch_max": {"value": 3, "reason": ".."}}
+    hook         (dict, optional)  {"script", "args"} as in motion-limits.json: corrective shapes that follow the pose
     keep_action  (bool, True)
     project_dir  (str, optional)   write reports/rom.json and gate-G4c.json
 """
@@ -47,6 +49,17 @@ def _load_common():
 
 
 C = _load_common()
+
+def _load_metrics():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skin_metrics.py")
+    spec = importlib.util.spec_from_file_location("skin_metrics", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["skin_metrics"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+M = _load_metrics()
 AX = {"X": 0, "Y": 1, "Z": 2}
 
 
@@ -122,24 +135,22 @@ def section_area(co, idx, head, n, thick):
     return hull_area(np.stack([q @ u, q @ v], 1))
 
 
-def self_intersections(mesh, band_mask):
-    dg = bpy.context.evaluated_depsgraph_get()
-    ev = mesh.evaluated_get(dg)
-    me = ev.to_mesh()
-    mw = mesh.matrix_world
-    verts = [mw @ v.co for v in me.vertices]
-    polys = [tuple(p.vertices) for p in me.polygons]
-    ev.to_mesh_clear()
-    tree = BVHTree.FromPolygons(verts, polys)
-    count = 0
-    for a, b in tree.overlap(tree):
-        if a >= b:
-            continue
-        if set(polys[a]) & set(polys[b]):
-            continue
-        if band_mask[list(polys[a])].any() or band_mask[list(polys[b])].any():
-            count += 1
-    return count
+def self_intersections(mesh, band_mask, at_rest=frozenset()):
+    """Set of triangle pairs that pass through each other and touch the band; those in at_rest do not count."""
+    mesh.data.calc_loop_triangles()
+    tris = np.empty(len(mesh.data.loop_triangles) * 3, dtype=np.int64)
+    mesh.data.loop_triangles.foreach_get("vertices", tris)
+    tris = tris.reshape(-1, 3)
+    co = C.evaluated_vertex_positions(mesh)
+    co = (co - co.mean(0)) / max(float(np.linalg.norm(co.max(0) - co.min(0))), 1e-9)   # the BVH uses absolute tolerances
+    tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
+    p = np.array([q for q in tree.overlap(tree) if q[0] < q[1]], dtype=np.int64).reshape(-1, 2)
+    if not len(p):
+        return set()
+    near = (tris[p[:, 0]][:, :, None] == tris[p[:, 1]][:, None, :]).any((1, 2))
+    band = band_mask[tris].any(1)
+    p = p[~near & (band[p[:, 0]] | band[p[:, 1]])]
+    return {tuple(q) for q in p[M.crossing(co, tris[p[:, 0]], tris[p[:, 1]])].tolist()} - set(at_rest)
 
 
 def run(args: dict) -> dict:
@@ -185,8 +196,22 @@ def run(args: dict) -> dict:
     scene.frame_start, scene.frame_end = 1, frame
 
     # measure
+    after, h = None, args.get("hook")
+    if h:
+        spec = importlib.util.spec_from_file_location("u3d_pose_hook", h["script"].replace("${project}", args.get("project_dir") or ""))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        after = mod.after_pose
+
+    def settle():
+        if after:
+            after(rig, args.get("project_dir"), **(h.get("args") or {}))
+            bpy.context.view_layer.update()
+
     scene.frame_set(1)
+    settle()
     rest_co = C.evaluated_vertex_positions(mesh)
+    crossing = self_intersections(mesh, np.ones(len(rest_co), dtype=bool))
     results = []
     for blk in blocks:
         if "error" in blk:
@@ -211,6 +236,7 @@ def run(args: dict) -> dict:
         per = {}
         for lim in ("A", "B"):
             scene.frame_set(blk["frames"][lim])
+            settle()
             co = C.evaluated_vertex_positions(mesh)
             h, nn, _ = joint_frame(rig, mb)
             a = section_area(co, idx, h, nn, thick)
@@ -220,7 +246,7 @@ def run(args: dict) -> dict:
                         "volume_loss": round(max(0.0, 1 - a / a0), 4) if a0 > 0 else None,
                         "pinch": round(max(0.0, 1 - d1 / d0), 4) if d0 > 0 else None,
                         "stretch_max": round(float((l1 / np.maximum(l0, 1e-9)).max()), 4) if len(l0) else None,
-                        "self_intersections": self_intersections(mesh, band)}
+                        "self_intersections": len(self_intersections(mesh, band, crossing))}
         worst = max(per.values(), key=lambda x: (x["volume_loss"] or 0) + (x["pinch"] or 0) + (x["self_intersections"] or 0))
         results.append({"joint": j["name"], "kind": j.get("kind", "bend"), "band_verts": int(band.sum()),
                         "limits": per, "worst_frame": worst["frame"],
@@ -235,7 +261,7 @@ def run(args: dict) -> dict:
         ad.action = prev_action
         bpy.data.actions.remove(act)
 
-    th = args.get("thresholds") or {}
+    th, notes, errors = M.RULES.resolve("G4c", args.get("thresholds"))
     failing = []
     for r_ in results:
         if "error" in r_:
@@ -249,9 +275,10 @@ def run(args: dict) -> dict:
             failing.append(r_["joint"])
         elif th.get("self_intersections_max") is not None and r_["self_intersections"] > th["self_intersections_max"]:
             failing.append(r_["joint"])
-    gate = {"gate": "G4c", "status": "fail" if failing else "needs_review",
+    gate = {"gate": "G4c", "status": "fail" if failing or errors else "needs_review",
             "metrics": {"joints": len(results), "failing": failing}, "thresholds": th,
-            "notes": ["approve from the contact sheet of worst_frame per joint"], "at": C.now_iso()}
+            "rig_fingerprint": M.fingerprint(rig, [mesh]),
+            "notes": errors + notes + ["approve from the contact sheet of worst_frame per joint"], "at": C.now_iso()}
     out = {"action": "AN_ROM", "frame_range": [1, frame], "joints": results, "gate": gate,
            "fk_switched": sorted(ikfk_prev)}
     if args.get("project_dir"):

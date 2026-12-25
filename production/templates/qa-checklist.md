@@ -20,7 +20,10 @@ Tick only with evidence (gate JSON or screenshot). Gate details: `.claude/skills
 ## G4 Deformation (creatures / articulated objects)
 - [ ] G4a joint loops per rule — user approved wireframe sheet
 - [ ] G4b no unweighted vertices; ≤ max influences; normalized; rigid parts 1.0
-- [ ] G4c ROM sheet — user approved
+- [ ] G1d motion limits (ranges, poses, clips) — user approved, before the rig was built
+- [ ] G4c one joint at a time: no faces through each other that are apart at rest
+- [ ] G4d combined poses: every named, random and searched pose inside the limits; worst places looked at in `stress-sheet.png`
+- [ ] G4c — user approved, after G4b and G4d passed on the same version of the rig
 
 ## G5 Animation
 - [ ] All clips present with spec names, fps, ranges

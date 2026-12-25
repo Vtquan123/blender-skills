@@ -14,7 +14,7 @@ ROUTES = {                      # what the result is judged against → gates ev
 }
 AGENTS = ("qa-visual", "qa-motion", "qa-adversary")
 SIDE_REPORTS = ("motion-qa", "deform-check", "scene-contacts", "stage-lock")      # written next to the gates, not gates themselves
-NOT_WAIVABLE = ("G1", "G1a", "G1b", "G1c", "G8")
+NOT_WAIVABLE = ("G1", "G1a", "G1b", "G1c", "G1d", "G8")
 VERDICTS = ("PASS", "PASS WITH NOTES", "FAIL")
 MODES = ("subagent", "fresh_session", "self_check")
 MAX_FAILED_ROUNDS = 3           # the first judgement and two rounds of fixes
@@ -48,11 +48,20 @@ def required_gates(plan):
                     need.append(g)
         if not found:
             problems.append(f"stage {sid} is enabled but names no gate")
+    if "G4c" in need:                   # skin that bends: agreed ranges first, then several joints at once
+        need += [g for g in ("G1d", "G4d") if g not in skipped]
     for g in [g for g in skipped if g in ROUTES.get(route, [])]:
         problems.append(f"{g} cannot be skipped on route {route}")
         del skipped[g]
     need = sorted(set(need))
     return need, sorted((g, r) for g, r in skipped.items() if g not in need), problems
+
+
+def required_reports(plan):
+    """Side reports that have to exist. A clip that was never measured is not a clip that passed."""
+    if "animation" not in enabled_stages(plan):
+        return []
+    return ["motion-qa", "deform-check"] if "G4c" in required_gates(plan)[0] else []
 
 
 def required_agents(plan):

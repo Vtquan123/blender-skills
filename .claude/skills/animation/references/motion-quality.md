@@ -4,6 +4,8 @@
 > The measures follow blender-kiln's animation rules — every one is a cycle that looked right on a
 > contact sheet and wrong in motion.
 
+**Before G5 can be approved:** `motion_qa.py` and `deform_check.py` passed for every clip of `working/motion-limits.json`, on every frame, with corrective shapes keyed, on the skin that passed G4d (`../../deformation-prep/references/motion-contract.md`). A clip stays inside the ranges of the contract.
+
 ## What is measured
 
 | Measure | Target (default threshold) | Why |

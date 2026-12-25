@@ -27,6 +27,7 @@ A creature/character technical director who rebuilds topology for deformation, d
 
 ## Core Workflow
 
+0. **Motion contract** — how far each joint goes, which poses and clips, how good the skin has to be: `working/motion-limits.json`, before any rig work (`references/motion-contract.md`; `gates.py limits`). **Gate G1d (user approves).**
 1. **Archetype** — from `reports/structure.json` (`structure_analysis.py`) as confirmed in the plan (`../blender-director/references/motion-analysis.md`): `skinned` → steps 2–8; `rigid_parts` → separate rigid parts on pivots or bones (`rigid_rig.py` for vehicles, `hinge_rig.py` for lids/doors; cut fused parts only after the user agrees), then step 8 with hinge limits; `rigid_whole` → `rigid_rig.py kind=ball` or a single root, no skin; `chain_flex` → `chain_rig.py` (plant/spine) + step 7; `morph` → shape keys. A category preset only fills defaults. When bone heat fails (fused or self-intersecting meshes), `skin_weights.py` falls back to distance weights and reports it.
 2. **Joint analysis** — place/confirm joint positions (existing rig, fitted metarig, or proposal), slice the mesh at each joint, score topology readiness (`references/joint-analysis.md`; `rig_fit.py` with fit/prune/trace/overrides from `references/category-rigs.md → Template Fitting`, `joint_analysis.py`). **User confirms joint placement.**
 3. **Region strategy** — per region: skin, rigid part (weight 1.0 to one bone), or free chain (`references/region-strategy.md`).
@@ -34,7 +35,9 @@ A creature/character technical director who rebuilds topology for deformation, d
 5. **Surface** — UV with seams away from bend areas; bake normal/AO (and colour if UVs changed) from the source via `texture-workflow` (`bake_maps.py`).
 6. **Rig** — fit and generate the template from `references/category-rigs.md` (`rig_fit.py`, `generate: true` after approval); add twist bones on long limbs; export deform bones only.
 7. **Skin** — automatic weights on the clean deform mesh; rigid parts 1.0; weight transfer for accessories; limit to `budgets.max_influences` (web: 4), normalize, smooth, clean tiny weights (`skin_weights.py`). **Gate G4b.** Chubby bodies with short legs: add half-rotation helpers at the hips and shoulders before skinning (`helper_bones.py`) and pass `refine` to `skin_weights.py` (`references/limb-junctions.md`).
-8. **ROM test** — generate the range-of-motion action, measure volume loss, stretch, intersections, twist collapse; contact sheet of worst poses (`references/rom-test.md`; `rom_test.py`). **Gate G4c (user approves).** Failing joints loop back to step 4, 6 or 7. Then check the skin under the real clips with `deform_check.py` (folds, flipped faces, collapsed edges per clip, clustered with their weights) — a walk moves four legs at once and creases where single-joint ROM does not.
+8. **ROM test** — one joint at a time: volume loss, stretch, intersections, twist collapse; contact sheet of worst poses (`references/rom-test.md`; `rom_test.py`). **Gate G4c.** Failing joints loop back to step 4, 6 or 7.
+9. **Combined poses** — many joints at once, on named, random and searched poses of the approved contract (`references/motion-contract.md`; `pose_stress.py`). **Gate G4d.** Look at every picture of `stress-sheet.png`. Only when G4b, G4c and G4d are clean on the same version: **the user approves G4c.**
+10. **Real clips** — `deform_check.py` on every frame of every clip (needed for G5).
 
 Scripts live in `production/scripts/blender/` and expose `run(args) -> dict` (see `../blender-director/references/production-mode.md` §6).
 
@@ -66,12 +69,15 @@ Web runtimes use linear blend skinning and read four influences per vertex; desi
 
 ### MUST DO
 - Keep the source mesh as bake source; never rig it directly
-- Get user confirmation on joint placement, G4a and G4c
+- Get user confirmation on the motion contract (G1d), joint placement, G4a and G4c
+- Show the user a rig or a clip only after its checks passed; a preview before that is called unfinished, with the open faults named
 - Checkpoint after deform mesh, rig, and skin
 - Record per-joint metrics in `reports/gate-G4*.json`
 
 ### MUST NOT DO
-- Ship a rig that has not passed the ROM test
+- Ship a rig that has not passed the ROM test and the combined-pose test
+- Narrow a range, lower a budget or loosen a limit to make a test pass
+- Read an empty threshold or a missing report as a pass
 - Exceed the spec's influence limit
 - Open fused parts (wings, limbs) without the user's decision
 - Use Rigify control bones in the export; export DEF bones only
@@ -84,6 +90,7 @@ Web runtimes use linear blend skinning and read four influences per vertex; desi
 | Region strategy | `references/region-strategy.md` | Step 3 |
 | Joint loop rules | `references/joint-loop-rules.md` | Step 4 |
 | Category rigs (human, dog, cat, parrot, book, box, chair, table) | `references/category-rigs.md` | Steps 1, 6 |
+| Motion contract, combined poses, approval rules | `references/motion-contract.md` | Steps 0, 9 |
 | ROM test and metrics | `references/rom-test.md` | Step 8 |
 | Retopology craft | `../retopology/SKILL.md` | Step 4 |
 | Rigging craft | `../rigging/SKILL.md` | Steps 6–7 |
@@ -94,4 +101,4 @@ Web runtimes use linear blend skinning and read four influences per vertex; desi
 
 ## Knowledge Reference
 
-deform mesh, joint analysis, edge loops, supporting loops, QuadriFlow, shrinkwrap, normal bake, Rigify metarig, DEF bones, twist bones, linear blend skinning, candy wrapper, automatic weights, weight transfer, robust weight transfer, max influences, normalize weights, rigid parts, hinge pivot, range of motion, ROM test, volume loss, self-intersection, gate G4a, gate G4b, gate G4c
+deform mesh, joint analysis, edge loops, supporting loops, QuadriFlow, shrinkwrap, normal bake, Rigify metarig, DEF bones, twist bones, linear blend skinning, candy wrapper, automatic weights, weight transfer, robust weight transfer, max influences, normalize weights, rigid parts, hinge pivot, range of motion, ROM test, volume loss, self-intersection, gate G1d, gate G4a, gate G4b, gate G4c, gate G4d, combined poses, corrective shape keys

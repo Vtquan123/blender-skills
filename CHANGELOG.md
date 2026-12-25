@@ -9,6 +9,33 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 ## [Unreleased]
 
 ### Added
+- **Motion contract (gate G1d)** — `working/motion-limits.json`: joint ranges with their basis, budgets, poses, clips and
+  skin limits, approved before the rig is built (`gates.py limits`). A later change needs a new approval and is listed
+  as `CHANGED`. Guide: `deformation-prep/references/motion-contract.md`.
+- **Combined-pose test (gate G4d)** — `production/scripts/blender/pose_stress.py`: every joint at its ends, named poses,
+  at least 100 random whole-body poses and a search for worse ones. Several meshes are judged as one skin with their
+  seams. Writes a clay sheet of the worst places.
+- `skin_metrics.py`: folds, sharp folds, faces through each other (exact test, no false alarms from faces in one
+  plane), open seams, stretch, and a fingerprint of rig and skin.
+- `production/tests/run_skin_qa_tests.py`: 35 checks, planted faults, no assets. `run_gate_tests.py`: 116 checks.
+  Field test: a cat rig that the user had rejected for folding legs had shown nothing failing in the old G4a–G4c; it now fails G4d in 294
+  of 375 poses. Its repaired version is clean on nearly all single joints and still fails 204 combined poses.
+
+### Changed (rig and animation gates are stricter: read this before finishing an older project)
+- G4c, G5 and the skin report have built-in limits. An empty threshold used to mean "nothing failing". A looser
+  limit needs `{"value", "reason"}`.
+- `gates.py approve` refuses G4c without an approved contract, G4b and G4d, and G5 without `motion-qa` and
+  `deform-check` for every clip, all measured on the same version of the rig. G8 checks the same.
+- `deform_check.py` checks every frame and all skin meshes, plays shape keys baked into the clip, and writes
+  `reports/clips-sheet.png`. It fails on a missing clip (it was skipped in silence), a clip in which nothing moves,
+  and a frame step above 1.
+- `anim_check.py` fails when foot slide was not measured and nobody said why (`no_feet`). `motion_qa.py` fails on a
+  missing clip.
+- `rom_test.py` counts only intersections that are not there at rest.
+- Older projects with skin that bends: write `working/motion-limits.json`, approve G1d, rerun G4b, G4c and G4d.
+- `qa-motion` repeats the combined-pose test with a seed of its own.
+
+### Added
 - **Three routes** — a guide of its own for each way to start: `route-source.md` (existing model),
   `route-reference.md` (pictures), `route-brief.md` (words only). They differ until the shape is approved and share
   everything after it.

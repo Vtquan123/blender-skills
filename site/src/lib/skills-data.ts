@@ -57,7 +57,7 @@ export const skillCategories: SkillCategory[] = [
     description: 'Spec-driven conversion of an existing model into a deliverable: measure, remesh for deformation, rig, animate, and ship an optimised web GLB through gated, resumable stages.',
     skills: [
       { name: 'asset-intake', desc: 'Imports and measures any source asset (GLB/FBX/OBJ/USD/STL/PLY/.blend) and writes the input spec — gate G0.', tags: ['intake', 'analysis', 'input-spec'] },
-      { name: 'deformation-prep', desc: 'Joint analysis, deform mesh with joint loops, rigid parts, Rigify template fitting, weights and range-of-motion tests — gates G4a–G4c.', tags: ['remesh', 'rigging', 'rom'] },
+      { name: 'deformation-prep', desc: 'Joint analysis, deform mesh with joint loops, rigid parts, Rigify template fitting, weights, range-of-motion and combined-pose tests — gates G4a–G4d.', tags: ['remesh', 'rigging', 'rom'] },
       { name: 'web-export', desc: 'Master GLB → glTF-Transform (meshopt, KTX2/WebP) → glTF-Validator → headless three.js check — gates G6–G7.', tags: ['gltf', 'three.js', 'meshopt'] },
     ],
   },
