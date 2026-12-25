@@ -193,6 +193,11 @@ def main(out=None):
     r = script("rom_test")({"rig": "RIG", "mesh": "SKIN0", "joints": [{**j[0], "limits": [-10, 10]}]})
     ok("rom_sound_is_for_the_user", r["gate"]["status"] == "needs_review", r["gate"])
 
+    flat = os.path.join(tempfile.mkdtemp(), "flat.py")
+    open(flat, "w").write("def after_pose(rig, project_dir):\n    rig.pose.bones['b2'].matrix_basis.identity()\n")
+    r = script("rom_test")({"rig": "RIG", "mesh": "SKIN0", "joints": j, "hook": {"script": flat}})
+    ok("rom_uses_the_hook", r["ok"] and r["joints"][0]["self_intersections"] == 0, r.get("error") or r["joints"])
+
     # ---- clips
     def clips(prepare=None, names=("bend",), **kw):
         rig, meshes = build()
@@ -249,6 +254,13 @@ def main(out=None):
     hooked(rig, meshes, None)
     r = script("deform_check")({"rig": "RIG", "project_dir": p, "sheet": 0})
     ok("corrective_shapes_missing_in_clip", r["status"] == "fail" and any("not keyed" in q for q in r["problems"]), r["problems"])
+
+    # ---- weights of a character in several meshes
+    rig, meshes = build(parts=((0, .5), (.5, 1)))
+    r = script("skin_weights")({"mesh": "SKIN0", "armature": "RIG"})
+    ok("weights_see_the_other_mesh", r["gate"]["status"] == "pass", r["gate"]["notes"])
+    meshes[1].modifiers.clear()
+    ok("weights_missing_bones_still_fail", script("skin_weights")({"mesh": "SKIN0", "armature": "RIG"})["gate"]["status"] == "fail")
 
     # ---- fingerprints
     SM = runpy.run_path(os.path.join(B, "skin_metrics.py"))
