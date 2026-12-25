@@ -377,6 +377,7 @@ def sheet(path, shots, size, meshes, columns=4, px=360):
                 cam.location = at + d * size * 3
                 hidden_spots += k == 0 and not free
                 cam.data.clip_start = size * (.001 if free else 2.97)      # a hidden spot is shown cut open
+                sun.data.use_shadow = free                                 # the cut-open inside gets no light otherwise: black picture
                 cam.rotation_mode = "QUATERNION"
                 cam.rotation_quaternion = (-d).to_track_quat("-Z", "Y")
                 sun.rotation_mode = "QUATERNION"
