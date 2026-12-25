@@ -1,0 +1,27 @@
+{
+  "notes": "EXAMPLE: replace every value for this model, then these notes. Guide: deformation-prep/references/motion-contract.md",
+  "rig": "RIG_Cat",
+  "skins": [
+    {"mesh": "SM_Cat_Body"},
+    {"mesh": "SM_Cat_Head", "ignore_group": "QA_mouth", "reason": "mouth and lids have their own test"}
+  ],
+  "joints": [
+    {"name": "shoulder.L", "control": "upper_arm_fk.L", "axis": "X", "range": [-32, 32], "basis": "source", "source": "link to the gait study or video this range was read from"},
+    {"name": "elbow.L", "control": "forearm_fk.L", "axis": "X", "range": [-15, 40], "basis": "estimate"},
+    {"name": "shoulder lift.L", "control": "shoulder.L", "channel": "loc", "axis": "Z", "space": "rig", "range": [0, 0.012], "basis": "measured", "source": "half the paw lift of the walk"},
+    {"name": "head nod", "control": "head", "axis": "X", "space": "rig", "range": [-25, 20], "basis": "user"},
+    {"name": "head turn", "control": "head", "axis": "Z", "space": "rig", "range": [-45, 45], "basis": "user"}
+  ],
+  "groups": [
+    {"name": "front leg L", "joints": ["shoulder.L", "elbow.L"], "budget": 1.5},
+    {"name": "head", "joints": ["head nod", "head turn"], "budget": 1.2}
+  ],
+  "poses": [
+    {"name": "longest step", "set": {"shoulder.L": 30, "elbow.L": 10}},
+    {"name": "look down to the side", "set": {"head nod": 15, "head turn": 35}}
+  ],
+  "clips": [{"name": "idle", "loop": true}, {"name": "walk", "loop": true}],
+  "random": 150,
+  "hook": null,
+  "thresholds": {}
+}

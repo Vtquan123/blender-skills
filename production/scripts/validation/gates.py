@@ -6,6 +6,7 @@ Requires PyYAML (pip install pyyaml), except for `parts`, `approve` and `id`.
     python3 production/scripts/validation/gates.py parts   --project <dir>
     python3 production/scripts/validation/gates.py brief   --project <dir>
     python3 production/scripts/validation/gates.py blockout --project <dir> --option A=<picture> B=<picture>
+    python3 production/scripts/validation/gates.py limits  --project <dir>
     python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<the user's words>"
     python3 production/scripts/validation/gates.py waive   --project <dir> --gate G2  --quote "<the user's words>"
     python3 production/scripts/validation/gates.py id      --project <dir>
@@ -20,7 +21,10 @@ parts   → gate G1a: checks working/parts.json (model built from a reference) b
           chain, and numbers that contradict each other; the user then approves the list
 brief   → gate G1b: checks working/brief.json (model built from words); the user approves that version of it
 blockout → gate G1c: records the pictures of two or three rough shapes; the user picks one (approve --choice A)
-approve → records the user's approval on a needs_review gate, with the user's own words
+limits  → gate G1d: checks working/motion-limits.json (how far each joint goes, which poses and clips, how good the skin
+          has to be) before the rig is built; the user approves that version of it
+approve → records the user's approval on a needs_review gate, with the user's own words. G4c (skin) and G5 (clips) are
+          refused while a measurement behind them is missing, failing, or about another version of the rig
 waive   → accepts one failing gate result, or one FAIL verdict, with the user's own words. A new result of that
           gate, or a changed deliverable, is not covered
 id      → prints the gate_id: a checksum over every file in output/. It changes when a deliverable changes
@@ -47,6 +51,7 @@ except ImportError:  # only `plan` reads YAML
     yaml = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import motion_rules as MR  # noqa: E402
 import parts_spec  # noqa: E402
 import qa_rules as Q  # noqa: E402
 
@@ -168,6 +173,32 @@ def cmd_brief(a):
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
 
 
+def cmd_limits(a):
+    path = MR.contract_path(a.project)
+    try:
+        data = read_json(path)
+    except ValueError as exc:
+        sys.exit(f"{path} is not valid JSON: {exc}")
+    if data is None:
+        sys.exit(f"{path} not found (template: production/templates/motion-limits.json)")
+    errors, notes = MR.contract_problems(data)
+    old = read_json(os.path.join(a.project, "reports", "gate-G1d.json"), {})
+    if old.get("approved_by") and isinstance(data, dict):
+        before = {j["name"]: j["range"] for j in (old.get("metrics") or {}).get("joints") or []}
+        now = {j.get("name"): j.get("range") for j in data.get("joints") or [] if isinstance(j, dict)}
+        notes += [f"CHANGED since the user approved it: {n} {before.get(n)} -> {now.get(n)}" for n in sorted(set(before) | set(now), key=str) if before.get(n) != now.get(n)]
+        gb = (old.get("metrics") or {}).get("budgets") or {}
+        gn = {g.get("name"): g.get("budget", 1.5) for g in data.get("groups") or []}
+        notes += [f"CHANGED since the user approved it: budget {n} {gb.get(n)} -> {gn.get(n)}" for n in sorted(set(gb) | set(gn), key=str) if gb.get(n) != gn.get(n)]
+    good = isinstance(data, dict) and not errors
+    gate = {"gate": "G1d", "status": "fail" if errors else "needs_review",
+            "metrics": {"errors": errors, "limits_sha256": sha256(path),
+                        "joints": [{"name": j["name"], "range": j["range"], "basis": j["basis"]} for j in data["joints"]] if good else [],
+                        "budgets": {g["name"]: g.get("budget", 1.5) for g in data.get("groups") or []} if good else {}},
+            "notes": notes + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
+    print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+
+
 def brief_is_approved(project, name="G1b"):
     """The gate was approved for the brief as it is now."""
     g = read_json(os.path.join(project, "reports", f"gate-{name}.json"), {})
@@ -202,6 +233,11 @@ def cmd_approve(a):
         sys.exit("cannot approve a failing gate; fix the stage, change the spec, or have the user waive it")
     if not a.quote.strip():
         sys.exit("--quote must hold what the user said")
+    plan_path = os.path.join(a.project, "plan.yaml")
+    skinned = "G4c" in Q.required_gates(load_plan(a.project))[0] if yaml and os.path.exists(plan_path) else a.gate == "G4c"
+    blockers = MR.approval_blockers(a.project, a.gate, lambda name: waived(a.project, name)) if skinned else []
+    if blockers:
+        sys.exit(f"{a.gate} is not ready for approval:\n - " + "\n - ".join(blockers))
     if a.gate == "G1c":
         if a.choice not in gate["metrics"]["options"]:
             sys.exit(f"--choice must be one of {', '.join(gate['metrics']['options'])}")
@@ -275,7 +311,7 @@ def cmd_handoff(a):
         "gate_id": gid, "files": files, "round": len(rounds) + 1,
         "judge_against": [os.path.join("input", n) for n in sorted(os.listdir(os.path.join(a.project, "input")))
                           if os.path.isfile(os.path.join(a.project, "input", n)) and n != "MANIFEST.json"]
-        + [f for f in ("working/brief.json", "working/parts.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))]
+        + [f for f in ("working/brief.json", "working/parts.json", "working/motion-limits.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))]
         + chosen_blockout(a.project),
         "gates": {r["gate"]: r["status"] + (" (approved)" if r["approved"] else "") + (" (waived)" if r["waived"] else "")
                   for r in rows if r["gate"] != "G8"},
@@ -373,6 +409,15 @@ def cmd_final(a):
         g = read_json(Q.result_path(a.project, name))
         if g and g.get("status") == "fail" and not waived(a.project, name):
             problems.append(f"reports/{name}.json is fail")
+    for name in Q.required_reports(plan):
+        g = read_json(Q.result_path(a.project, name))
+        if g is None:
+            problems.append(f"reports/{name}.json is missing: the clips were not measured")
+        elif g.get("status") not in ("pass", "fail"):
+            problems.append(f"reports/{name}.json is {g.get('status')}")
+    for name in ("G4c", "G5"):
+        if "G4c" in required and name in required and name not in not_ok:
+            problems += [f"{name}: {b}" for b in MR.approval_blockers(a.project, name, lambda n: waived(a.project, n))]
     verdicts = {}
     for agent in Q.required_agents(plan):
         v = read_json(Q.result_path(a.project, agent))
@@ -397,7 +442,7 @@ def cmd_final(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    cmds = {"plan": cmd_plan, "parts": cmd_parts, "brief": cmd_brief, "blockout": cmd_blockout, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
+    cmds = {"plan": cmd_plan, "parts": cmd_parts, "brief": cmd_brief, "limits": cmd_limits, "blockout": cmd_blockout, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
             "approve": cmd_approve, "waive": cmd_waive, "verdict": cmd_verdict}
     for name in cmds:
         s = sub.add_parser(name)

@@ -32,6 +32,18 @@ from mathutils import Vector
 SCHEMA_VERSION = 1
 
 
+def load_sibling(name: str):
+    """Another script of this folder as a module (Blender has no package for them)."""
+    import importlib.util
+    import sys
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 # ---------------------------------------------------------------- files / state
 def now_iso() -> str:
     return _dt.datetime.now().astimezone().isoformat(timespec="seconds")

@@ -19,7 +19,7 @@ For any Blender asset task, **blender-director** analyzes the request and routes
 
 ### Production Mode (existing asset → output spec)
 - **asset-intake** — Import and measure any source (GLB/FBX/OBJ/USD/STL/PLY/.blend) → input-spec, gate G0; then the structure analysis decides how it can move (creature, ball, vehicle, plant, chain, hinged parts) and generates the questions to ask (`blender-director/references/motion-analysis.md`)
-- **deformation-prep** — Joint analysis, deform mesh with joint loops, rigid parts, template fitting, weights, ROM test (G4a–G4c)
+- **deformation-prep** — Joint analysis, deform mesh with joint loops, rigid parts, template fitting, weights, ROM test, combined-pose test (G1d, G4a–G4d)
 - **web-export** — Master GLB → glTF-Transform (meshopt, KTX2/WebP) → glTF-Validator → headless three.js check (G6–G7)
 
 ### Modeling Disciplines
@@ -250,7 +250,7 @@ blender-director (ANALYZE → PLAN → PRODUCTION → EXPORT)
   → asset-intake (G0) → plan.yaml (G1, approve)
   → deformation-prep: rig_fit → deform_mesh → joint_analysis (G4a, approve)
   → texture-workflow: UV + bake_maps from the source (G3)
-  → rig generate → skin_weights (G4b) → rom_test (G4c, approve)
+  → rig generate → skin_weights (G4b) → rom_test → pose_stress (G4d) → approve G4c
   → animation: motion generators / reference video (G5)
   → web-export: export_glb → optimize → validate (G6) → runtime_check (G7)
   → qa-review: report.md + gates.py final (G8)

@@ -68,7 +68,7 @@ The planner enables stages from **intake facts × output spec**. It never enable
 
 From an approved shape on, every route runs the same stages, as far as `plan.yaml` enables them:
 
-`surface` (G3) → `rig` (G4a–c) → `animation` (G5) → `lod` → `export` (G6, G7) → `report.md` → QA agents → user → `gates.py final` (G8)
+`surface` (G3) → `rig` (G1d first, then G4a–d) → `animation` (G5) → `lod` → `export` (G6, G7) → `report.md` → QA agents → user → `gates.py final` (G8)
 
 - After an approved stage take a snapshot with `stage_lock.py` and verify the next one (`route-reference.md`). It works on every route.
 - The QA agents judge against what the route names: the original, the pictures, or the brief and the chosen blockout.
@@ -82,19 +82,21 @@ From an approved shape on, every route runs the same stages, as far as `plan.yam
 | G1a | Parts list (built from a reference) | Ids, attach chain, numbers that contradict each other (`gates.py parts`) | **Yes** |
 | G1b | Brief (words only) | Request, at least one real size, must-haves (`gates.py brief`); bound to that version of `working/brief.json` | **Yes** |
 | G1c | Blockout (words only) | Two or three rough shapes shown (`gates.py blockout`) | **Yes**, the user picks one |
+| G1d | Motion contract (skin that bends), before the rig | Ranges with their basis, budgets, poses, clips (`gates.py limits`); bound to that version of `working/motion-limits.json` | **Yes** |
 | G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |
 | G4a | Deform mesh | Joint loop rules met per joint; budget; silhouette | **Yes** (creatures) |
 | G4b | Rig + weights | No unweighted verts; ≤ max influences; normalized; rigid parts 1.0 to one bone; far weights ≤ 0.2 % | No |
-| G4c | ROM test | Per-joint volume loss, stretch, intersections, twist collapse within spec thresholds | **Yes** (creatures) |
+| G4c | ROM test | Per-joint volume loss, stretch, intersections, twist collapse within the spec or built-in limits | **Yes** (creatures), after G4b and G4d |
+| G4d | Combined poses | Named, random and searched whole-body poses: folds, crossing faces, open seams, stretch (`pose_stress.py`) | No |
 | G5 | Animation | All clips present; fps/frame range; loop seam delta; foot slide; skin folds over each clip (`deform_check.py`); limb reach, joint pops, jitter, skin under floor, closing key (`motion_qa.py`; fixes with `anim_curves.py`); similarity sheet vs source | Spec |
 | G6 | Export | glTF-Validator 0 errors; axis/scale; clip names; one skeleton root, no B-Bones, no deform scale (`game_skeleton.py` audit; engines: export rig) | No |
 | G7 | Web | File size, draw calls, texture memory; headless three.js load + play every clip; Blender↔three.js vertex check (skinned and rigid meshes); every clip moves | No |
 | QA | Independent review | Verdicts of `qa-visual`, `qa-motion` (where they apply) and always `qa-adversary`, about the files in `output/` (`../../qa-review/references/adversarial-review.md`) | Majors are shown to the user |
 | G8 | Deliver | Every gate the plan requires is there and passed, approved or waived; the files in `output/` are the ones that were judged; `input/` checksums unchanged; report complete | User reads report |
 
-Thresholds come from `output-spec.yaml → acceptance`. A missing threshold means "report the value, do not judge" — never invent one.
+Thresholds come from `output-spec.yaml → acceptance`. A missing threshold means "report the value, do not judge" — never invent one. For skin and clips (G4c, G4d, G5) it means the built-in limit (`motion_rules.py`).
 
 Which gates are required follows from `route` and the enabled stages in `plan.yaml`; approvals and waivers hold the user's own words (`../../qa-review/references/production-gates.md`).
 

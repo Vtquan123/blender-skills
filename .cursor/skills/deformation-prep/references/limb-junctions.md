@@ -23,6 +23,17 @@ Bone heat gives the hip and shoulder region a gradient between body bones and th
    | `junction_iterations` | Extra smoothing on the junction only — made folds worse on the kitten; leave 0 |
 3. **Measure** — `production/scripts/blender/deform_check.py` over every clip: `fold_verts` (vertices whose neighbouring triangles bend ≥ 60° sharper than at rest), `flipped_max`, `edge_min`, and clusters with their weights. Compare variants by these numbers, then confirm with close-up renders from both sides at the worst frames (the metric finds where; the render shows whether it reads as a crease).
 
+## Corrective Shapes
+
+When a short, round leg still folds with good weights, plain skinning has reached its end. What worked on a second calico (8.4k-vertex body, head as a separate mesh, short legs):
+
+- Lower the shoulder and elbow pivots, and let the limb root slide up with the paw (about 65 % of the lift by the root, 35 % by the joints).
+- Compute a smooth ideal skin per pose, fit weights to it (four influences), and store the rest as shape keys. Head and body are fitted as ONE skin; fitted apart, the neck opened by 9.7 mm.
+- Drive the keys with the exact projection of (ideal − skinned) and bake them into every clip. Guessing the key values from joint angles brought the folds back.
+- Key them in the clip: `deform_check.py` plays the shape-key slot of an action. For `pose_stress.py` and `rom_test.py` give the script that sets them as `hook`.
+
+Result, one-joint limits and walk: from 46 intersections at the elbow and folds in every step to none. Combined random poses still failed in part, which only G4d showed.
+
 ## Measured on the calico kitten (25 cm, 12 k-vertex deform mesh, 4 s walk)
 
 | Weights | Fold vertices | Worst frame | Flipped faces |

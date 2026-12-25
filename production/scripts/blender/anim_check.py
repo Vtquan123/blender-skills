@@ -11,7 +11,10 @@ args:
     root_velocity (dict)                {clip: [vx, vy, vz]} m/s of the root motion the clip is played with.
                                         In-place cycles move planted feet backwards on purpose; that motion is
                                         removed before measuring foot slide.
-    thresholds   (dict)                 {"loop_seam_max_deg": .., "foot_slide_max_m": ..}
+    thresholds   (dict)                 output-spec.yaml → acceptance.G5: {"loop_seam_max_deg": .., "foot_slide_max_m": ..}.
+                                        Empty = built in (motion_rules.LIMITS["G5"]): 1 degree, and a slide per frame of
+                                        0.5 % of the size of the armature. A looser value needs {"value", "reason"}
+    no_feet      (str)                  why there is nothing to measure foot slide on (a bird in flight, a snake)
     project_dir  (str, optional)        write reports/gate-G5.json
 """
 import importlib.util
@@ -38,6 +41,17 @@ def _load_common():
 
 
 C = _load_common()
+
+def _load_metrics():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skin_metrics.py")
+    spec = importlib.util.spec_from_file_location("skin_metrics", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["skin_metrics"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+M = _load_metrics()
 
 
 def _find_action(name):
@@ -107,8 +121,20 @@ def run(args: dict) -> dict:
         clips[name] = info
     ad.action = prev
 
-    th = args.get("thresholds") or {}
-    problems = list(f"missing clip {m}" for m in missing)
+    given = dict(args.get("thresholds") or {})
+    pts = [arm.matrix_world @ p for b in arm.data.bones if b.use_deform for p in (b.head_local, b.tail_local)]
+    size = max(max(p[i] for p in pts) - min(p[i] for p in pts) for i in range(3)) if pts else 1.0
+    slide = given.pop("foot_slide_max_m", None)
+    if slide is not None:                       # metres in the spec, a fraction of the size in the rules
+        given["foot_slide_max"] = {**slide, "value": slide["value"] / size} if isinstance(slide, dict) else slide / size
+    th, loosened, problems = M.RULES.resolve("G5", given)
+    th["foot_slide_max_m"] = round(th.pop("foot_slide_max") * size, 6)
+    problems += list(f"missing clip {m}" for m in missing)
+    lost = [f for f in args.get("feet", []) if f not in arm.pose.bones]
+    if lost:
+        problems.append(f"feet not found: {', '.join(lost)}")
+    if not feet and not str(args.get("no_feet") or "").strip():
+        problems.append("foot slide was not measured: name the feet, or say in no_feet why there are none")
     if args.get("fps") and scene.render.fps != int(args["fps"]):
         problems.append(f"scene fps {scene.render.fps} != {args['fps']}")
     for n, i in clips.items():
@@ -117,7 +143,8 @@ def run(args: dict) -> dict:
         if th.get("foot_slide_max_m") is not None and i.get("foot_slide_max_m", 0) > th["foot_slide_max_m"]:
             problems.append(f"{n}: foot slide {i['foot_slide_max_m']} m")
     gate = {"gate": "G5", "status": "fail" if problems else "needs_review",
-            "metrics": {"clips": clips, "missing": missing}, "thresholds": th, "notes": problems
+            "metrics": {"clips": clips, "missing": missing, "no_feet": args.get("no_feet")}, "thresholds": th,
+            "rig_fingerprint": M.fingerprint(arm, []), "notes": problems + loosened
             + ["similarity to source is approved by the user from the side-by-side sheet"], "at": C.now_iso()}
     if args.get("project_dir"):
         C.write_gate(os.path.join(args["project_dir"], "reports", "gate-G5.json"), gate)

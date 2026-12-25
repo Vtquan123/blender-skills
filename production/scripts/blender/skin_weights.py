@@ -462,7 +462,8 @@ def run(args: dict) -> dict:
                      "they will slide off their limb when posed (e.g. paws mapped to a hip helper)")
     status = "pass" if (m["armature_modifier"] and m["unweighted_verts"] == 0 and not collapsed and not far_bad and
                         m["verts_over_max_influences"] == 0 and m["unnormalized_verts"] == 0) else "fail"
-    gate = {"gate": "G4b", "status": status, "metrics": m, "notes": notes, "at": C.now_iso()}
+    gate = {"gate": "G4b", "status": status, "metrics": m, "notes": notes,
+            "rig_fingerprint": C.load_sibling("skin_metrics").fingerprint(arm, [mesh]), "at": C.now_iso()}
     if args.get("project_dir"):
         C.write_gate(os.path.join(args["project_dir"], "reports", "gate-G4b.json"), gate)
     return C.result_ok(gate=gate, **out)

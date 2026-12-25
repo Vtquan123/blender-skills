@@ -66,6 +66,17 @@ def _load_common():
 
 C = _load_common()
 
+def _load_metrics():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skin_metrics.py")
+    spec = importlib.util.spec_from_file_location("skin_metrics", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["skin_metrics"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+M = _load_metrics()
+
 DEFAULTS = {"reach_max": 0.95, "joint_pops": 0, "jitter_deg": 8.0, "under_floor_mm": 5.0,
             "standing_pitch_deg": 5.0, "seam_ratio": 1.2}
 POP_DEG = 8.0
@@ -139,10 +150,7 @@ def _skin(arm, name):
 
 
 def _assign(arm, act):
-    ad = arm.animation_data or arm.animation_data_create()
-    ad.action = act
-    if getattr(act, "slots", None) and len(act.slots):
-        ad.action_slot = act.slots[0]
+    M.assign_action(arm, [], act)
 
 
 def _rel_quats(arm, names):
@@ -280,7 +288,7 @@ def run(args: dict) -> dict:
         floor_z = float(C.evaluated_vertex_positions(skin)[:, 2].min())
         arm.data.pose_position = pos
         bpy.context.view_layer.update()
-    clips, problems = {}, []
+    clips, problems = {}, [f"{n}: clip not found" for n in missing]
     try:
         for name, act in zip([n for n in names if n not in missing], acts):
             m = measure_clip(arm, act, skin, limbs, args, floor_z if floor_z is not None else 0.0)
@@ -321,7 +329,8 @@ def run(args: dict) -> dict:
             win.scene = prev_scene
     report = {"gate": "G5-motion", "status": "fail" if problems else "pass", "clips": clips,
               "limbs": limbs, "skin": skin.name if skin else None, "floor_z": floor_z,
-              "thresholds": th, "missing": missing, "notes": problems, "at": C.now_iso()}
+              "thresholds": th, "missing": missing, "notes": problems,
+              "rig_fingerprint": M.fingerprint(arm, [skin] if skin else []), "at": C.now_iso()}
     if args.get("project_dir"):
         C.write_json(os.path.join(args["project_dir"], "reports", "motion-qa.json"), report)
     return C.result_ok(report=report)

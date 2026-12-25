@@ -22,14 +22,14 @@
 | `volume_loss` | max(0, 1 − cross-section area at limit / area at rest) on the joint bisector plane | Flattened joint |
 | `pinch` | 1 − (closest band vertex to the posed joint centre at limit / same distance at rest) | Inner side collapsing into the bone (elbow/knee crease) |
 | `stretch_max` | Max edge length ratio limit/rest in the band | Rubbery shoulders |
-| `self_intersections` | Overlapping face pairs (BVH tree overlap) in the band | Armpit/groin pinching |
+| `self_intersections` | Face pairs in the band that pass through each other and do not at rest | Armpit/groin pinching |
 | `twist_collapse` * | Min cross-section area ratio along a twisting segment | Candy-wrapper wrist |
 | `rigid_gap` * | Max distance between rigid part border and its neighbour at the limit | Gaps at hinges |
 | `jitter` * | Max per-vertex acceleration between consecutive frames | Weight noise |
 
 \* Not computed by `rom_test.py` yet: judge from the contact sheet (twist blocks show candy-wrapping; scrub for jitter).
 
-Thresholds: `output-spec.yaml → acceptance.G4c` (`volume_loss_max`, `pinch_max`, `stretch_max`, `self_intersections_max`). With no threshold the value is reported and the user judges from the contact sheet. The measurement band can be wide where a joint sits inside the body (stubby legs), which raises `stretch_max`; always read it with the images.
+Thresholds: `output-spec.yaml → acceptance.G4c` (`volume_loss_max`, `pinch_max`, `stretch_max`, `self_intersections_max`). An empty threshold means the built-in limit (volume loss 0.35, pinch 0.6, stretch 2.5, intersections 0); a looser one needs `{"value", "reason"}`. The measurement band can be wide where a joint sits inside the body (stubby legs), which raises `stretch_max`; always read it with the images.
 
 ## Contact Sheet
 
@@ -46,3 +46,5 @@ For each joint, render the worst frame (highest volume loss or intersections) fr
 | jitter | Step 7 (smooth, clean small weights) |
 
 Max three loops per joint before escalating to the user with the metrics.
+
+This test bends one joint at a time and says nothing about joints working together. Next: `pose_stress.py` (gate G4d, `motion-contract.md`). G4c cannot be approved before G4d passed.

@@ -29,7 +29,8 @@ docs/BLENDER_MCP_SETUP.md
 10. **Inside a project folder (`projects/<name>/`):** read its `PROJECT.md` before anything else; respect its constraints; append a changelog entry after every change; keep `working/recipe.json` current (rebuild with `production/scripts/blender/run_recipe.py`)
 11. **Topology and local edits:** measure topology with `production/scripts/blender/topology_metrics.py` (`references/topology-metrics.md`); change part of an approved mesh only through `references/local-edit-protocol.md`
 12. **Reference and scene checks:** solve the camera and read positions with `production/scripts/blender/camera_match.py`, compare colours with `color_match.py` (`references/reference-measure.md`); on scenes with several objects run `scene_contacts.py` for intersections and floating objects (`references/scene-contacts.md`)
-13. **Before delivering a project:** the builder does not judge its own work. Run the QA agents (`.claude/agents/`, at least `qa-adversary`) with the output of `gates.py handoff` and nothing else (`qa-review/references/adversarial-review.md`)
+13. **Rigs and clips:** agree on ranges, poses and clips first (`working/motion-limits.json`, `gates.py limits`), then prove the skin on combined poses (`pose_stress.py`) and on every frame of every clip (`deform_check.py`) before the user is asked (`deformation-prep/references/motion-contract.md`). Never narrow a range or loosen a limit to pass
+14. **Before delivering a project:** the builder does not judge its own work. Run the QA agents (`.claude/agents/`, at least `qa-adversary`) with the output of `gates.py handoff` and nothing else (`qa-review/references/adversarial-review.md`)
 
 ## MCP Setup
 
