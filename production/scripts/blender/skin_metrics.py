@@ -7,6 +7,7 @@ Library, no run(). Load it like u3d_common.py.
 """
 import hashlib
 import importlib.util
+import math
 import os
 import sys
 
@@ -297,6 +298,33 @@ def failing(m, limits):
 
 
 # ---------------------------------------------------------------- pictures
+def view_directions(meshes, at, n, size):
+    """Two directions from which the spot can really be seen: nothing of the skin in between. A picture taken along the
+    normal can show a leg or the head in front of the fault. [(direction, free)], best first."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    v, f = [], []
+    for ob in meshes:
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        off = len(v)
+        v += [tuple((ob.matrix_world @ p.co - at) / size) for p in me.vertices]
+        f += [tuple(i + off for i in p.vertices) for p in me.polygons]
+        ev.to_mesh_clear()
+    tree = BVHTree.FromPolygons(v, f)
+    found = []
+    for i in range(160):                                       # even spread over the sphere
+        z = 1 - 2 * (i + .5) / 160
+        a = math.pi * (1 + 5 ** .5) * i
+        d = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z))
+        start = Vector((0, 0, 0)) + n * .004 + d * .004        # just above the skin
+        hit = tree.ray_cast(start, d)[3]
+        found.append((min(hit if hit is not None else 3.0, 3.0), d.dot(n), d))
+    found.sort(key=lambda q: -(q[0] * 2 + q[1]))
+    first = found[0]
+    second = max(found, key=lambda q: q[0] * 2 + q[1] - 2.0 * max(q[2].dot(first[2]) - .75, 0) * 4)
+    return [(q[2], q[0] >= 3.0) for q in (first, second)]
+
+
 def sheet(path, shots, size, meshes, columns=4, px=360):
     """shots: [{"label", "info" (from measure), "pose": function that sets the pose}]. Two pictures per shot: straight at the
     spot, and from the side of it. The spot is where the numbers are worst, so a fault cannot hide outside the frame."""
@@ -314,7 +342,7 @@ def sheet(path, shots, size, meshes, columns=4, px=360):
     clay = bpy.data.materials.new("U3D_sheet_clay")            # one plain material: colours and textures hide creases
     layer = bpy.context.view_layer
     old_clay = layer.material_override
-    tiles, labels = [], []
+    tiles, labels, hidden_spots = [], [], 0
     try:
         for x in (world, clay):
             if not x.node_tree:
@@ -342,19 +370,24 @@ def sheet(path, shots, size, meshes, columns=4, px=360):
             bpy.context.view_layer.update()
             at, n = Vector(s["info"]["at_m"]), Vector(s["info"]["normal"])
             n = n if n.length > .5 else Vector((1, -1, .3)).normalized()
-            up = Vector((0, 0, 1)) if abs(n.z) < .95 else Vector((0, 1, 0))
-            side = n.cross(up).normalized()
-            for k, d in enumerate((n, (n * .55 + side * .8 + up * .25).normalized())):
+            for k, (d, free) in enumerate(view_directions(meshes, at, n, size)):
+                up = Vector((0, 0, 1)) if abs(d.z) < .95 else Vector((0, 1, 0))
+                side = d.cross(up).normalized()
                 cam.data.ortho_scale = size * (.42 if k else .28)
                 cam.location = at + d * size * 3
-                cam.data.clip_start = size * (2.0 if k == 0 else 1.0)
+                hidden_spots += k == 0 and not free
+                cam.data.clip_start = size * (.001 if free else 2.97)      # a hidden spot is shown cut open
                 cam.rotation_mode = "QUATERNION"
                 cam.rotation_quaternion = (-d).to_track_quat("-Z", "Y")
                 sun.rotation_mode = "QUATERNION"
                 sun.rotation_quaternion = (-(d + side * .7 + up * .5)).to_track_quat("-Z", "Y")
                 r.filepath = os.path.join(tmp, f"{len(tiles)}.png")
                 bpy.ops.render.render(write_still=True)
-                tiles.append(IT.load(r.filepath)[..., :3])
+                tile = IT.load(r.filepath)[..., :3]
+                yy, xx = np.ogrid[:px, :px]                    # a ring marks the spot
+                ring = np.abs(np.hypot(yy - px / 2, xx - px / 2) - px * (.13 if k else .19)) < 1.2
+                tile[ring] = (.85, .15, .1)
+                tiles.append(tile)
             labels.append(s["label"])
         h = w = px
         rows = []
@@ -374,4 +407,4 @@ def sheet(path, shots, size, meshes, columns=4, px=360):
         layer.material_override = old_clay
         bpy.data.worlds.remove(world)
         bpy.data.materials.remove(clay)
-    return {"path": path, "order": labels, "layout": f"two pictures per entry, {columns // 2} entries per row, left to right"}
+    return {"path": path, "hidden_spots": int(hidden_spots), "order": labels, "layout": f"two pictures per entry, {columns // 2} entries per row, left to right"}
