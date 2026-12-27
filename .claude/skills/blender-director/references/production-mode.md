@@ -15,7 +15,9 @@ The first half depends on what the result is judged against; the second half is 
 | Pictures, no model | `reference` | `route-reference.md` | G1, G1a, G2a |
 | Words only | `brief` | `route-brief.md` | G1, G1b, G1c, G1a, G2a |
 
-Characters and animals without a model: get a mesh first (sculpt or generator), then `source` with `--pictures`. Several objects composed together: any route with `scene: true`. A route can lead into another one; then start a new project and take the request along.
+**Pictures or words, and it will move: ask the user whether to make the movement first and the surface to fit it, or the surface first** (`motion-first.md`; `plan.yaml → motion_first`, G1 fails without an answer).
+
+Characters and animals without a model: get a mesh (sculpt or generator; with movement first only after G1e), then `source` with `--pictures`. Several objects composed together: any route with `scene: true`. A route can lead into another one; then start a new project and take the request along.
 
 ## 1. Inputs and Outputs
 
@@ -68,6 +70,8 @@ The planner enables stages from **intake facts × output spec**. It never enable
 
 From an approved shape on, every route runs the same stages, as far as `plan.yaml` enables them:
 
+With `motion_first: true` the clips exist and are approved (G1e) before the surface; `rig` then makes the skin from the clips (`flesh_sim.py`), and `animation` only measures them again.
+
 `surface` (G3) → `rig` (G1d first, then G4a–d) → `animation` (G5) → `lod` → `export` (G6, G7) → `report.md` → QA agents → user → `gates.py final` (G8)
 
 - After an approved stage take a snapshot with `stage_lock.py` and verify the next one (`route-reference.md`). It works on every route.
@@ -83,6 +87,7 @@ From an approved shape on, every route runs the same stages, as far as `plan.yam
 | G1b | Brief (words only) | Request, at least one real size, must-haves (`gates.py brief`); bound to that version of `working/brief.json` | **Yes** |
 | G1c | Blockout (words only) | Two or three rough shapes shown (`gates.py blockout`) | **Yes**, the user picks one |
 | G1d | Motion contract (skin that bends), before the rig | Ranges with their basis, budgets, poses, clips (`gates.py limits`); bound to that version of `working/motion-limits.json` | **Yes** |
+| G1e | Movement (`motion_first: true`), before the surface | Every clip has a source with its rights, the order of the steps and a preview (`gates.py motion`); bound to that version of `working/motion.json` | **Yes** |
 | G2a | Assembly (built from a reference) | Gap / penetration per joint, size and position per part, floating pieces, triangles vs `working/parts.json` (`assembly_check.py`) | No |
 | G2 | Geometry | Triangles ≤ budget; non-manifold = 0; transforms applied; no duplicate vertices; silhouette deviation vs source (cleanup: `mesh_cleanup.py`) | Spec |
 | G3 | Surface | UV overlap (unless intended); texel density; bake maps present and non-empty; material count | Spec |

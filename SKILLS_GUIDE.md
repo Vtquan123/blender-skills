@@ -241,6 +241,7 @@ blender-director → reference-image-match.md
 Model file     → blender-director/references/route-source.md      judged against the original
 Picture        → blender-director/references/route-reference.md   judged against the picture
 Words only     → blender-director/references/route-brief.md       judged against the brief and the chosen blockout
+Will it move?  → pictures or words: ASK the user, movement first or surface first → blender-director/references/motion-first.md
 All three      → shared second half → QA agents (qa-visual, qa-motion, qa-adversary) → G8
 ```
 

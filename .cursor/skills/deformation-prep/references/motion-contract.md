@@ -64,6 +64,10 @@ A reviewer runs it with another `seed` and `out`, which leaves the gate alone.
 
 `gates.py approve` refuses G4c until G1d is approved and unchanged, G4b and G4d passed (or are waived), a sheet exists, and all of them measured the same rig and skin. It refuses G5 until `motion-qa.json` and `deform-check.json` passed for every clip of the contract on that same skin. Do not show a rig or a clip as finished before that. After two rounds of fixes that still fail, stop and tell the user: what fails, the picture, the options.
 
+## Movement First
+
+With `motion_first: true` (`../../blender-director/references/motion-first.md`) the ranges come from the approved clips (`basis: measured`), `clips` lists every clip of the file, and the skin is made by `flesh_sim.py` for exactly these clips. G4c and G4d are then skipped in the open, unless the user wants to pose the model freely.
+
 ## 4. Fixing a Failure
 
 | Worst place | First look at |

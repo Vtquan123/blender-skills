@@ -216,7 +216,7 @@ def main():
             code, out = run("approve", "--project", p, "--gate", gate, "--quote", "duyệt")
             return code in (0, None), str(code) + str(out)
 
-        def change(name, **kw):
+        def alter(name, **kw):
             def fn(p):
                 d = json.load(open(rep(p, name), encoding="utf-8"))
                 d.update(kw)
@@ -232,16 +232,16 @@ def main():
         ok("clean_rig_passes_g8", final(p)[0], final(p))
         for name, gate, fn, want in (
                 ("skin_without_pose_test", "G4c", lambda p: os.remove(rep(p, "gate-G4d.json")), "G4d is missing"),
-                ("skin_with_failing_poses", "G4c", change("gate-G4d.json", status="fail"), "G4d (combined poses) is fail"),
+                ("skin_with_failing_poses", "G4c", alter("gate-G4d.json", status="fail"), "G4d (combined poses) is fail"),
                 ("skin_without_weights_gate", "G4c", lambda p: os.remove(rep(p, "gate-G4b.json")), "G4b is missing"),
-                ("skin_without_pictures", "G4c", change("gate-G4d.json", metrics={}), "no picture sheet"),
-                ("skin_of_another_rig", "G4c", change("gate-G4b.json", rig_fingerprint={"rig": "r0"}), "another version of the rig"),
-                ("skin_report_without_fingerprint", "G4c", change("gate-G4b.json", rig_fingerprint=None), "another version of the rig"),
+                ("skin_without_pictures", "G4c", alter("gate-G4d.json", metrics={}), "no picture sheet"),
+                ("skin_of_another_rig", "G4c", alter("gate-G4b.json", rig_fingerprint={"rig": "r0"}), "another version of the rig"),
+                ("skin_report_without_fingerprint", "G4c", alter("gate-G4b.json", rig_fingerprint=None), "another version of the rig"),
                 ("limits_changed_afterwards", "G4c", lambda p: write(os.path.join(p, MR.CONTRACT), {**good, "random": 200}), "changed after the user approved"),
                 ("limits_never_approved", "G4c", lambda p: os.remove(rep(p, "gate-G1d.json")), "G1d is missing"),
                 ("clips_never_measured", "G5", lambda p: os.remove(rep(p, "deform-check.json")), "deform-check is missing"),
-                ("clips_measured_before_new_skin", "G5", change("motion-qa.json", rig_fingerprint={"rig": "r1", "SM_Cat_Body": "b0"}), "another version of the rig"),
-                ("clip_left_out", "G5", change("deform-check.json", metrics={"clips": {"idle": {}}}), "did not measure: walk")):
+                ("clips_measured_before_new_skin", "G5", alter("motion-qa.json", rig_fingerprint={"rig": "r1", "SM_Cat_Body": "b0"}), "another version of the rig"),
+                ("clip_left_out", "G5", alter("deform-check.json", metrics={"clips": {"idle": {}}}), "did not measure: walk")):
             p = os.path.join(tmp, "rigged_" + name)
             shutil.copytree(base, p)
             rigged(p)
@@ -261,7 +261,7 @@ def main():
         p = os.path.join(tmp, "rigged_waived")
         shutil.copytree(base, p)
         rigged(p)
-        change("gate-G4d.json", status="fail")(p)
+        alter("gate-G4d.json", status="fail")(p)
         run("waive", "--project", p, "--gate", "G4d", "--quote", "chấp nhận")
         ok("waived_poses_can_be_approved", approve(p, "G4c")[0], approve(p, "G4c"))
         ok("contract_not_waivable", run("waive", "--project", p, "--gate", "G1d", "--quote", "x")[0] not in (0, None))
@@ -355,6 +355,81 @@ def main():
         plan = yaml.safe_load(open(os.path.join(tmp, "projects", "gen", "plan.yaml")))
         ok("mesh_with_pictures", plan["route"] == "source" and Q.required_agents(plan) == ["qa-visual", "qa-adversary"]
            and os.path.exists(os.path.join(tmp, "projects", "gen", "input", "front.png")))
+
+        # motion first: made from pictures or words, it moves -> the user is asked which comes first
+        def moving(*argv):
+            with contextlib.redirect_stdout(io.StringIO()):
+                project_init.main(["--workspace", tmp, "--preset", "web-desktop", *argv])
+            return os.path.join(tmp, "projects", argv[1])
+        conflicts = lambda p: run("plan", "--project", p)[1]["metrics"]["strategy_conflicts"]
+        for name, argv in (("words", ["--from-brief", "a cat"]), ("pictures", ["--from-reference", os.path.join(tmp, "front.png")]),
+                           ("generated", ["--source", os.path.join(tmp, "cat.glb"), "--pictures", os.path.join(tmp, "front.png")])):
+            p = moving("--name", "mf_" + name, *argv)
+            ok(f"no_question_when_still_{name}", not any("motion_first" in c for c in conflicts(p)), conflicts(p))
+            edit_plan(p, enable("animation"))
+            ok(f"question_when_moving_{name}", any("Ask the user" in c for c in conflicts(p)), conflicts(p))
+            edit_plan(p, lambda x: x.update(motion_first=False))
+            ok(f"surface_first_is_an_answer_{name}", not any("motion_first" in c for c in conflicts(p)) and "G1e" not in Q.required_gates(gates.load_plan(p))[0])
+        p = os.path.join(tmp, "projects", "case.source")
+        shutil.copytree(base, p)
+        edit_plan(p, enable("animation"))
+        ok("existing_model_is_not_asked", not any("motion_first" in c for c in conflicts(p)), conflicts(p))
+        try:
+            moving("--name", "mf_no", "--source", os.path.join(tmp, "cat.glb"), "--motion-first", "yes")
+            ok("motion_first_needs_pictures_or_words", False)
+        except SystemExit as exc:
+            ok("motion_first_needs_pictures_or_words", "has its surface already" in str(exc), exc)
+
+        p = moving("--name", "mf", "--from-brief", "a cat that walks", "--motion-first", "yes")
+        plan = gates.load_plan(p)
+        need = Q.required_gates(plan)
+        ok("motion_first_plan", plan["motion_first"] is True and {"G1d", "G1e", "G5"} <= set(need[0]) and not {"G4c", "G4d"} & set(need[0]) and not need[2], need)
+        ok("motion_first_reports", Q.required_reports(plan) == ["motion-qa", "deform-check", "flesh-fit"])
+        ok("motion_first_changes_the_plan", Q.plan_fingerprint(plan) != Q.plan_fingerprint({**plan, "motion_first": False}))
+        ok("old_plans_keep_their_fingerprint", Q.plan_fingerprint({**plan, "motion_first": None}) == Q.plan_fingerprint({k: v for k, v in plan.items() if k != "motion_first"}))
+        ok("motion_gate_not_skippable", any("G1e cannot be skipped" in x for x in Q.required_gates(
+            {**plan, "stages": plan["stages"] + [{"id": "x", "enabled": True, "gate": ["G1e n/a (no time)", "G2"]}]})[2]))
+        mj, vid = os.path.join(p, "working", "motion.json"), os.path.join(p, "reports", "walk.mp4")
+        write(vid, "video")
+        ok("motion_example_refused", run("motion", "--project", p, "--clip", f"walk={vid}")[1]["status"] == "fail")
+        example = json.load(open(mj, encoding="utf-8"))
+        walk = example["clips"][0]
+        motion = {"clips": [{**walk, "name": "walk"}, {"name": "idle", "loop": True, "source": {"type": "keys"}}]}
+        write(mj, motion)
+        out = run("motion", "--project", p, "--clip", f"walk={vid}")[1]
+        ok("every_clip_needs_a_preview", out["status"] == "fail" and any(e.startswith("idle: no preview") for e in out["metrics"]["errors"]), out)
+        out = run("motion", "--project", p, "--clip", f"walk={vid}", f"idle={vid}")[1]
+        ok("motion_ready", out["status"] == "needs_review", out)
+        ok("order_of_steps_is_shown", any("front right → hind left → front left → hind right" in x for x in out["notes"]), out["notes"])
+        for name, change, want in (("gait_without_steps", {"steps": None}, "a gait needs steps"), ("video_without_rights", {"source": {"type": "video", "where": "x"}}, "source.rights"),
+                                   ("unknown_source", {"source": {"type": "magic"}}, "source.type")):
+            ok(name, any(want in e for e in Q.motion_problems({"clips": [{**walk, **change}]})[0]))
+        run("approve", "--project", p, "--gate", "G1e", "--quote", "tự nhiên hơn rồi đó")
+        write(os.path.join(p, MR.CONTRACT), good)
+        run("limits", "--project", p)
+        run("approve", "--project", p, "--gate", "G1d", "--quote", "duyệt")
+        rig, clips = {"rig": "r1", "SM_Cat_Body": "b1"}, {"idle": {}, "walk": {}}
+        write(rep(p, "gate-G5.json"), {"gate": "G5", "status": "needs_review"})
+        write(rep(p, "motion-qa.json"), {"status": "pass", "rig_fingerprint": rig, "clips": clips})
+        write(rep(p, "deform-check.json"), {"status": "pass", "rig_fingerprint": rig, "metrics": {"clips": clips}})
+        write(rep(p, "flesh-fit.json"), {"status": "pass", "rig_fingerprint": rig, "clips": clips})
+        done = p
+        ok("motion_first_clips_can_be_approved", approve(p, "G5")[0], approve(p, "G5"))
+        for name, fn, want in (
+                ("skin_was_not_simulated", lambda p: os.remove(rep(p, "flesh-fit.json")), "flesh-fit is missing"),
+                ("one_clip_with_plain_skin", alter("flesh-fit.json", clips={"walk": {}}), "no skin of their own: idle"),
+                ("simulated_skin_of_another_rig", alter("flesh-fit.json", rig_fingerprint={"rig": "r0"}), "another version of the skin"),
+                ("clips_not_measured", lambda p: os.remove(rep(p, "deform-check.json")), "deform-check is missing"),
+                ("clips_with_folds", alter("deform-check.json", status="fail"), "deform-check is fail"),
+                ("movement_never_approved", lambda p: os.remove(rep(p, "gate-G1e.json")), "G1e (movement) is not approved"),
+                ("movement_changed_afterwards", lambda p: write(os.path.join(p, "working", "motion.json"), {"clips": motion["clips"][:1]}), "changed after the user approved the movement"),
+                ("clip_added_afterwards", lambda p: write(os.path.join(p, MR.CONTRACT), {**good, "clips": good["clips"] + [{"name": "happy", "loop": False}]}), "never approved the movement of: happy")):
+            p = os.path.join(tmp, "projects", "mf_" + name)
+            shutil.copytree(done, p)
+            fn(p)
+            yes, text = approve(p, "G5")
+            ok(name, not yes and want in text, text)
+            ok(name + "_g8", want in final(p)[1], final(p))
 
         # G1 asks for a texture size only where there are textures
         def spec(p, platform):

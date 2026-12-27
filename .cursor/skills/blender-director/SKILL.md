@@ -57,6 +57,8 @@ Decide first what the result will be judged against, and read that guide before 
 | A photo, drawing or render | `reference` | `references/route-reference.md` |
 | A description only | `brief` | `references/route-brief.md` |
 
+**From pictures or words, and it will move: ask the user first** whether to make the movement first and then a surface that fits it, or the surface first. Never decide it silently. Wording and the whole order: `references/motion-first.md`.
+
 After an approved shape all three go on together (`references/production-mode.md` §3a) and end with the QA agents. For a quick study or a single render without a deliverable, the routes are optional: say that you skip them.
 
 ## Production Mode (Spec-Driven, Existing Assets)
@@ -366,6 +368,7 @@ Bracketed stages run only when `plan.yaml` enables them.
 | Route: existing model | `references/route-source.md` | The user gives a model file |
 | Route: pictures | `references/route-reference.md` | The user gives a photo, drawing or render |
 | Route: words only | `references/route-brief.md` | Neither model nor picture |
+| Movement first, then the surface | `references/motion-first.md` | Made from pictures or words, and it will move: ask the user |
 | Production Mode | `references/production-mode.md` | Existing asset + output spec |
 | Motion Analysis | `references/motion-analysis.md` | Deciding how any model moves (creature, ball, vehicle, plant, prop) and what to ask |
 | Production Spec | `../references/production-spec.md` | Writing/reading input-spec, output-spec, plan |
@@ -423,6 +426,7 @@ User supplies a model file to transform?
 │         → asset-intake (G0) → plan from output-spec (G1, ask user)
 │         → stages enabled by plan.yaml only → gates → web-export/export skill
 └── NO  → pictures? references/route-reference.md · words only? references/route-brief.md
+          → will it move? ASK: movement first or surface first → references/motion-first.md
           → discipline and style skills from the New Asset Request tree above
 ```
 

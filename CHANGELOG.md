@@ -8,6 +8,20 @@ Format: [Semantic Versioning](https://semver.org/) — `Major.Minor.Patch`
 
 ## [Unreleased]
 
+### Added (movement first)
+- **The user chooses the order.** Built from pictures or words and it will move: the agent asks whether to make the
+  movement first and then a surface that fits it, or the surface first. `plan.yaml → motion_first`,
+  `project_init.py --motion-first yes|no`; `gates.py plan` fails while the question is open. Guide:
+  `blender-director/references/motion-first.md`.
+- **Gate G1e** (`gates.py motion`, `working/motion.json`): every clip with its source, the rights to it, the order of the
+  steps and a preview; the user approves the movement before the surface is made.
+- `production/scripts/blender/flesh_sim.py`: computes the skin for every frame of the approved clips (solid flesh pulled by
+  the bones, volume kept, dents filled) and stores it as shape keys over the bone weights. Needs scipy. It refuses files
+  with a clip that was not computed. G5 needs its report for every clip.
+- `run_flesh_tests.py`: 24 checks. `run_gate_tests.py`: 156 checks (116 before).
+- Projects without the field: route source is not affected; projects from pictures or words with a rig or clips have to
+  answer the question at the next `gates.py plan`.
+
 ### Added
 - **Motion contract (gate G1d)** — `working/motion-limits.json`: joint ranges with their basis, budgets, poses, clips and
   skin limits, approved before the rig is built (`gates.py limits`). A later change needs a new approval and is listed

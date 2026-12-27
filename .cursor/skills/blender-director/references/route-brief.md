@@ -6,12 +6,16 @@
 
 Words leave open what a picture would settle. So the user decides twice before any detail work: on the brief, and on a rough shape. From then on there is something to measure against, and the work goes on as in `route-reference.md`.
 
+## Ask First: Movement or Surface?
+
+When the thing will move, one of the open questions of step 2 is always: **make the movement first and then a surface that fits it, or the surface first?** Wording, recommendation and exceptions: `motion-first.md` §1. Record the answer in `plan.yaml → motion_first` (or `--motion-first yes|no`). Yes → after the brief follow `motion-first.md` §2; there the blockout settles proportions only.
+
 ## Steps
 
 | # | Do | Gate | User |
 |---|----|------|------|
 | 1 | `project_init.py --from-brief "<the request, word for word>"` | | |
-| 2 | Fill `working/brief.json`; ask **once**, all open questions together → `gates.py brief` | G1b | Approves the brief |
+| 2 | Fill `working/brief.json`; ask **once**, all open questions together, the order of movement and surface among them → `gates.py brief` | G1b | Approves the brief |
 | 3 | `plan.yaml` + `output-spec.yaml` → `gates.py plan` | G1 | Approves the plan |
 | 4 | Two or three **blockouts** that really differ (proportions, build, character) → `gates.py blockout --option A=… B=…` | G1c | Picks one: `approve --gate G1c --choice A` |
 | 5 | Measure the chosen blockout into `working/parts.json` → `gates.py parts` | G1a | Approves the parts list |
@@ -38,4 +42,4 @@ Do not add wishes the user did not have. A changed brief needs a new approval, a
 
 ## Characters and Animals (`subject: organic`)
 
-Simple shapes say little about a face. Make two or three **pictures** instead (the user's image generator, or a sketch), let the user pick, get a mesh from it (sculpt or AI generator) and start a new project on **route source**: `project_init.py --source mesh.glb --pictures chosen.png`. Take the brief along as the request.
+Simple shapes say little about a face. Make two or three **pictures** instead (the user's image generator, or a sketch), let the user pick, get a mesh from it (sculpt or AI generator) and start a new project on **route source**: `project_init.py --source mesh.glb --pictures chosen.png --motion-first yes|no`. Take the brief along as the request. Movement first: only the proportions of the picture are needed before the clips are made; get the mesh after the user approved the movement (`motion-first.md`).

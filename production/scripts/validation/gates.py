@@ -7,6 +7,7 @@ Requires PyYAML (pip install pyyaml), except for `parts`, `approve` and `id`.
     python3 production/scripts/validation/gates.py brief   --project <dir>
     python3 production/scripts/validation/gates.py blockout --project <dir> --option A=<picture> B=<picture>
     python3 production/scripts/validation/gates.py limits  --project <dir>
+    python3 production/scripts/validation/gates.py motion  --project <dir> --clip walk=<video> run=<video>
     python3 production/scripts/validation/gates.py approve --project <dir> --gate G4a --quote "<the user's words>"
     python3 production/scripts/validation/gates.py waive   --project <dir> --gate G2  --quote "<the user's words>"
     python3 production/scripts/validation/gates.py id      --project <dir>
@@ -23,6 +24,8 @@ brief   → gate G1b: checks working/brief.json (model built from words); the us
 blockout → gate G1c: records the pictures of two or three rough shapes; the user picks one (approve --choice A)
 limits  → gate G1d: checks working/motion-limits.json (how far each joint goes, which poses and clips, how good the skin
           has to be) before the rig is built; the user approves that version of it
+motion  → gate G1e (motion_first: true): checks working/motion.json (every clip, its source and rights, the order of the
+          steps) and records a preview per clip, before the surface is made; the user approves the movement
 approve → records the user's approval on a needs_review gate, with the user's own words. G4c (skin) and G5 (clips) are
           refused while a measurement behind them is missing, failing, or about another version of the rig
 waive   → accepts one failing gate result, or one FAIL verdict, with the user's own words. A new result of that
@@ -136,7 +139,7 @@ def cmd_plan(a):
     notes += [f"{g} is skipped: {why}" for g, why in skipped]
     gate = {"gate": "G1", "status": "fail" if (missing or conflicts) else "needs_review",
             "metrics": {"required_fields_missing": missing, "strategy_conflicts": conflicts, "family": family,
-                        "route": plan.get("route"), "gates_required": required,
+                        "route": plan.get("route"), "motion_first": plan.get("motion_first"), "gates_required": required,
                         "qa_agents": Q.required_agents(plan), "plan_fingerprint": Q.plan_fingerprint(plan)},
             "notes": notes + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
@@ -224,6 +227,62 @@ def cmd_blockout(a):
     print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
 
 
+def cmd_motion(a):
+    path = os.path.join(a.project, "working", "motion.json")
+    try:
+        data = read_json(path)
+    except ValueError as exc:
+        sys.exit(f"{path} is not valid JSON: {exc}")
+    if data is None:
+        sys.exit(f"{path} not found (template: production/templates/motion.json)")
+    errors, notes = Q.motion_problems(data)
+    shown = {}
+    for item in a.clip or []:
+        name, _, pic = item.partition("=")
+        pic = os.path.abspath(os.path.expanduser(pic))
+        if not name or name in shown or not os.path.isfile(pic):
+            sys.exit(f"--clip needs a unique name and an existing video or picture, for example walk=/path/walk.mp4 (got {item!r})")
+        shown[name] = {"preview": os.path.relpath(pic, os.path.abspath(a.project)), "sha256": sha256(pic)}
+    names = [c["name"] for c in data["clips"]] if not errors else []
+    errors += [f"{n}: no preview to look at (--clip {n}=<video>)" for n in names if n not in shown]
+    errors += [f"--clip {n}: not in motion.json" for n in shown if names and n not in names]
+    gate = {"gate": "G1e", "status": "fail" if errors else "needs_review",
+            "metrics": {"errors": errors, "motion_sha256": sha256(path), "clips": shown},
+            "notes": notes + ["user approval required"], "at": datetime.now().astimezone().isoformat()}
+    print(json.dumps({"written": write_gate(a.project, gate), **gate}, indent=2, ensure_ascii=False))
+
+
+def motion_state(project):
+    """What stands between the finished clips and the movement the user approved (motion_first); [] when nothing does."""
+    g = read_json(os.path.join(project, "reports", "gate-G1e.json"), {})
+    path = os.path.join(project, "working", "motion.json")
+    if not g.get("approved_by") or g.get("status") == "fail":
+        return ["G1e (movement) is not approved"]
+    if not os.path.exists(path) or (g.get("metrics") or {}).get("motion_sha256") != sha256(path):
+        return ["working/motion.json changed after the user approved the movement: run gates.py motion and ask again"]
+    clips = MR.load_contract(project).get("clips") or [] if os.path.exists(MR.contract_path(project)) else []
+    new = sorted({c["name"] for c in clips} - set(g["metrics"]["clips"]))
+    return [f"the user never approved the movement of: {', '.join(new)}"] if new else []
+
+
+def clip_blockers(project, plan, gate):
+    out = MR.approval_blockers(project, gate, lambda n: waived(project, n), poses="G4d" in Q.required_gates(plan)[0])
+    if gate == "G5" and plan.get("motion_first") is True:
+        out += motion_state(project)
+        for name in [n for n in Q.required_reports(plan) if n == "flesh-fit"]:
+            fit, seen = read_json(Q.result_path(project, name)), read_json(Q.result_path(project, "deform-check"), {})
+            if fit is None:
+                out.append("flesh-fit is missing: run flesh_sim.py (simulate, then fit)")
+            elif MR.same_rig(fit.get("rig_fingerprint"), seen.get("rig_fingerprint")) is not True:
+                out.append("flesh-fit is about another version of the skin than deform-check: run deform_check.py again")
+            else:
+                clips = MR.load_contract(project).get("clips") or [] if os.path.exists(MR.contract_path(project)) else []
+                plain = sorted({c["name"] for c in clips} - set(fit.get("clips") or {}))
+                if plain:
+                    out.append(f"these clips have no skin of their own: {', '.join(plain)}")
+    return out
+
+
 def cmd_approve(a):
     path = os.path.join(a.project, "reports", f"gate-{a.gate}.json")
     gate = read_json(path)
@@ -234,8 +293,11 @@ def cmd_approve(a):
     if not a.quote.strip():
         sys.exit("--quote must hold what the user said")
     plan_path = os.path.join(a.project, "plan.yaml")
-    skinned = "G4c" in Q.required_gates(load_plan(a.project))[0] if yaml and os.path.exists(plan_path) else a.gate == "G4c"
-    blockers = MR.approval_blockers(a.project, a.gate, lambda name: waived(a.project, name)) if skinned else []
+    if yaml and os.path.exists(plan_path):
+        plan = load_plan(a.project)
+        blockers = clip_blockers(a.project, plan, a.gate) if Q.skin_bends(plan) else motion_state(a.project) if a.gate == "G5" and plan.get("motion_first") is True else []
+    else:
+        blockers = MR.approval_blockers(a.project, a.gate, lambda name: waived(a.project, name)) if a.gate == "G4c" else []
     if blockers:
         sys.exit(f"{a.gate} is not ready for approval:\n - " + "\n - ".join(blockers))
     if a.gate == "G1c":
@@ -311,7 +373,7 @@ def cmd_handoff(a):
         "gate_id": gid, "files": files, "round": len(rounds) + 1,
         "judge_against": [os.path.join("input", n) for n in sorted(os.listdir(os.path.join(a.project, "input")))
                           if os.path.isfile(os.path.join(a.project, "input", n)) and n != "MANIFEST.json"]
-        + [f for f in ("working/brief.json", "working/parts.json", "working/motion-limits.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))]
+        + [f for f in ("working/brief.json", "working/parts.json", "working/motion.json", "working/motion-limits.json", "output-spec.yaml") if os.path.exists(os.path.join(a.project, f))]
         + chosen_blockout(a.project),
         "gates": {r["gate"]: r["status"] + (" (approved)" if r["approved"] else "") + (" (waived)" if r["waived"] else "")
                   for r in rows if r["gate"] != "G8"},
@@ -416,8 +478,10 @@ def cmd_final(a):
         elif g.get("status") not in ("pass", "fail"):
             problems.append(f"reports/{name}.json is {g.get('status')}")
     for name in ("G4c", "G5"):
-        if "G4c" in required and name in required and name not in not_ok:
-            problems += [f"{name}: {b}" for b in MR.approval_blockers(a.project, name, lambda n: waived(a.project, n))]
+        if Q.skin_bends(plan) and name in required and name not in not_ok:
+            problems += [f"{name}: {b}" for b in clip_blockers(a.project, plan, name)]
+    if plan.get("motion_first") is True and not Q.skin_bends(plan):
+        problems += motion_state(a.project)
     verdicts = {}
     for agent in Q.required_agents(plan):
         v = read_json(Q.result_path(a.project, agent))
@@ -442,7 +506,7 @@ def cmd_final(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    cmds = {"plan": cmd_plan, "parts": cmd_parts, "brief": cmd_brief, "limits": cmd_limits, "blockout": cmd_blockout, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
+    cmds = {"plan": cmd_plan, "parts": cmd_parts, "brief": cmd_brief, "limits": cmd_limits, "motion": cmd_motion, "blockout": cmd_blockout, "id": cmd_id, "handoff": cmd_handoff, "summary": cmd_summary, "final": cmd_final,
             "approve": cmd_approve, "waive": cmd_waive, "verdict": cmd_verdict}
     for name in cmds:
         s = sub.add_parser(name)
@@ -455,6 +519,8 @@ def main(argv=None):
             s.add_argument("--choice", help="G1c: the blockout the user picked")
         if name == "blockout":
             s.add_argument("--option", nargs="+", required=True, metavar="NAME=PICTURE")
+        if name == "motion":
+            s.add_argument("--clip", nargs="+", metavar="NAME=VIDEO", help="what the user looks at, one per clip")
         if name == "handoff":
             s.add_argument("--agent", required=True, choices=Q.AGENTS)
         if name == "verdict":

@@ -198,16 +198,20 @@ def contract_state(project):
     return None
 
 
-def approval_blockers(project, gate, is_waived=lambda name: False):
-    """What has to be done before the user is asked about G4c (skin) or G5 (clips); [] when nothing is missing."""
+def approval_blockers(project, gate, is_waived=lambda name: False, poses=True):
+    """What has to be done before the user is asked about G4c (skin) or G5 (clips); [] when nothing is missing.
+    poses=False: the plan skips the free poses in the open (motion first: the skin is made for the clips), so G4d is not
+    asked for; the clip reports still have to agree on one rig."""
     if gate not in ("G4c", "G5"):
         return []
     out = []
     state = contract_state(project)
     if state:
         out.append(state)
-    g4d = _read(project, "gate-G4d.json")
-    if g4d is None:
+    g4d = _read(project, "gate-G4d.json") if poses else _read(project, "deform-check.json")
+    if not poses:
+        pass
+    elif g4d is None:
         out.append("G4d is missing: run pose_stress.py")
     else:
         if g4d.get("status") != "pass" and not is_waived("G4d"):
@@ -227,7 +231,7 @@ def approval_blockers(project, gate, is_waived=lambda name: False):
         if r.get("status") != ("needs_review" if short == "G4c" else "pass") and not is_waived(short) and not (short == "G4c" and r.get("status") == "pass"):
             out.append(f"{name} is {r.get('status')}")
         if rig and same_rig(rig, r.get("rig_fingerprint")) is not True:
-            out.append(f"{name} was measured on another version of the rig or skin than G4d (or does not say): run it again")
+            out.append(f"{name} was measured on another version of the rig or skin than {'G4d' if poses else 'deform-check'} (or does not say): run it again")
     if gate == "G5" and os.path.exists(contract_path(project)):
         want = {c["name"] for c in load_contract(project).get("clips") or []}
         for name in SIDE_REPORTS:

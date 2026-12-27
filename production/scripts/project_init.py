@@ -19,6 +19,9 @@ Model built from a description only (brief, gates G1b and G1c, then the parts li
 A generated or sculpted mesh that has to match pictures: --source mesh.glb --pictures front.png side.png
 (route source, and qa-visual compares with the pictures).
 
+Made from pictures or words and it moves: ask the user which comes first, then add --motion-first yes (the movement, then a
+surface made for it: working/motion.json, gate G1e) or --motion-first no. Guide: blender-director/references/motion-first.md
+
 Creates projects/<name>/{input,working,output,textures,reports,checkpoints}, PROJECT.md (project memory, read
 first by the agent) and working/recipe.json (rebuild steps), COPIES the source into
 input/ (the original is never moved or modified), records its SHA-256, and writes:
@@ -67,6 +70,7 @@ def main(argv=None):
     kind.add_argument("--from-reference", nargs="+", metavar="IMAGE", help="build from these reference pictures")
     kind.add_argument("--from-brief", metavar="REQUEST", help="build from words: what the user asked for, word for word")
     ap.add_argument("--pictures", nargs="+", default=[], metavar="IMAGE", help="with --source: what it has to look like")
+    ap.add_argument("--motion-first", choices=("yes", "no"), help="the user's answer: movement first, or surface first")
     ap.add_argument("--preset", help="web-mobile | web-desktop | web-hero (file in production/presets)")
     ap.add_argument("--category", help="file in production/presets/categories")
     a = ap.parse_args(argv)
@@ -77,6 +81,8 @@ def main(argv=None):
             sys.exit(f"source not found: {src}")
     if a.pictures and not a.source:
         sys.exit("--pictures goes with --source; use --from-reference to build from pictures")
+    if a.motion_first and a.source and not a.pictures:
+        sys.exit("--motion-first is for models made from pictures or words; an existing model has its surface already")
     names = [os.path.basename(s) for s in sources]
     if len(set(names)) != len(names):
         sys.exit(f"input files need different file names: {names}")
@@ -135,7 +141,16 @@ def main(argv=None):
                                 "{id: geometry,  enabled: true,  skill: null,               gate: [G1b, G1c, G1a, G2a, G2],")
         if a.pictures:
             text = text.replace("scene: false", "compare_pictures: true    # input/ holds pictures the result has to match\nscene: false", 1)
+        if a.motion_first:
+            text = text.replace("motion_first: null ", f"motion_first: {'true' if a.motion_first == 'yes' else 'false'} ", 1)
+        if a.motion_first == "yes":
+            why = "n/a (motion first: the skin is made for the clips, each frame is measured)"
+            text = text.replace("{id: rig,       enabled: false,", "{id: rig,       enabled: true, ").replace("gate: [G4a, G4b, G4c],", f'gate: [G4a, G4b, "G4c {why}", "G4d {why}"],')
+            text = text.replace("{id: animation, enabled: false,", "{id: animation, enabled: true, ")
         open(plan_path, "w").write(text)
+    motion_path = os.path.join(proj, "working", "motion.json")
+    if a.motion_first == "yes" and not os.path.exists(motion_path):
+        shutil.copy2(os.path.join(TPL, "motion.json"), motion_path)
     brief_path = os.path.join(proj, "working", "brief.json")
     if a.from_brief and not os.path.exists(brief_path):
         brief = json.load(open(os.path.join(TPL, "brief.json"), encoding="utf-8"))

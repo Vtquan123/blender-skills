@@ -29,4 +29,4 @@ Check it before planning, on the pictures of `qa_shots.py`, and tell the user wh
 - extra pieces stuck to it, loose crumbs, an unwanted base
 - texture smeared or light baked in on the side the generator could not see
 
-A mesh with one of the first three is usually faster to generate again than to repair: say so and let the user choose. When it also has to match pictures: `project_init.py --source mesh.glb --pictures front.png side.png`. Then `qa-visual` is required as well.
+A mesh with one of the first three is usually faster to generate again than to repair: say so and let the user choose. When it also has to match pictures: `project_init.py --source mesh.glb --pictures front.png side.png`. Then `qa-visual` is required as well, and when it will move, `--motion-first yes|no` holds the user's choice (`motion-first.md`).
