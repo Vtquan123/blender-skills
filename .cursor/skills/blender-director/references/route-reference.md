@@ -9,15 +9,19 @@
 | Subject | Way |
 |---------|-----|
 | Furniture, props, buildings, vehicles, machines | This route |
-| Characters, animals, cloth | Make a mesh first: sculpt, or an AI generator the user has access to. Then **route source** with `project_init.py --source mesh.glb --pictures <reference>` |
+| Characters, animals, cloth | Make a mesh first: sculpt, or an AI generator the user has access to. Then **route source** with `project_init.py --source mesh.glb --pictures <reference> --motion-first yes\|no`. Ask about the order **before** the mesh is made |
 | Mixed (a knight with a sword) | Two projects, or the measurable parts here and the body as source |
 | A scene of several objects | This route with `scene: true` |
+
+## Ask First: Movement or Surface?
+
+When the model will move, ask the user before planning: **make the movement first and then a surface that fits it, or the surface first?** Wording, recommendation and exceptions: `motion-first.md` §1. Record the answer with `--motion-first yes|no`. Yes → follow the steps in `motion-first.md` §2; the steps below are for "surface first" and for things that stay still.
 
 ## Steps
 
 | # | Do | Gate | User |
 |---|----|------|------|
-| 1 | `project_init.py --from-reference <pictures>`; request word for word into `PROJECT.md`; one real size (ask if there is none) | | Gives the size |
+| 1 | `project_init.py --from-reference <pictures>`; request word for word into `PROJECT.md`; one real size (ask if there is none); the question above | | Gives the size, chooses the order |
 | 2 | `plan.yaml` + `output-spec.yaml` → `gates.py plan` | G1 | Approves |
 | 3 | Reference analysis; camera (`camera_match.py`) or sizes (`photo_measure.py`) | | |
 | 4 | `working/parts.json` → `gates.py parts` | G1a | Approves the parts list |

@@ -426,6 +426,10 @@ def check(mesh, arm, max_inf):
             unnorm += 1
     has_mod = any(m.type == "ARMATURE" and m.object == arm for m in mesh.modifiers)
     used = {gidx[g.group] for v in mesh.data.vertices for g in v.groups if g.group in gidx and g.weight > 0.01}
+    for ob in bpy.data.objects:                 # a character in several meshes: the head holds the ear bones, not the body
+        if ob.type == "MESH" and ob != mesh and any(m.type == "ARMATURE" and m.object == arm for m in ob.modifiers):
+            names = {g.index: g.name for g in ob.vertex_groups if g.name in deform}
+            used |= {names[g.group] for v in ob.data.vertices for g in v.groups if g.group in names and g.weight > 0.01}
     unused = sorted(deform - used)
     far, far_bones = _far_weights(mesh, arm, gidx)
     return {"far_weight_verts": far, "far_weight_bones": far_bones, "armature_modifier": has_mod, "deform_bones": len(deform), "deform_bones_without_weights": unused,

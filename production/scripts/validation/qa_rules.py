@@ -14,7 +14,8 @@ ROUTES = {                      # what the result is judged against → gates ev
 }
 AGENTS = ("qa-visual", "qa-motion", "qa-adversary")
 SIDE_REPORTS = ("motion-qa", "deform-check", "scene-contacts", "stage-lock")      # written next to the gates, not gates themselves
-NOT_WAIVABLE = ("G1", "G1a", "G1b", "G1c", "G1d", "G8")
+NOT_WAIVABLE = ("G1", "G1a", "G1b", "G1c", "G1d", "G1e", "G8")
+MOTION_SOURCES = ("video", "mocap", "user", "generator", "keys")      # where the movement of a clip comes from
 VERDICTS = ("PASS", "PASS WITH NOTES", "FAIL")
 MODES = ("subagent", "fresh_session", "self_check")
 MAX_FAILED_ROUNDS = 3           # the first judgement and two rounds of fixes
@@ -24,6 +25,17 @@ CURRENT = re.compile(r"gate-(G\d[a-z]?)\.json")
 
 def enabled_stages(plan):
     return {s.get("id"): s for s in plan.get("stages") or [] if s.get("enabled")}
+
+
+def asks_motion_first(plan):
+    """The user has to choose the order: built from pictures or words, and it will move."""
+    stages = enabled_stages(plan)
+    return (plan.get("route") in ("reference", "brief") or bool(plan.get("compare_pictures"))) and ("rig" in stages or "animation" in stages)
+
+
+def skin_bends(plan):
+    """There is a skin that has to be measured in every clip. Motion first may skip the free poses (G4c, G4d), never this."""
+    return "G4c" in required_gates(plan)[0] or (plan.get("motion_first") is True and not str(plan.get("strategy") or "").startswith("rigid"))
 
 
 def required_gates(plan):
@@ -50,6 +62,18 @@ def required_gates(plan):
             problems.append(f"stage {sid} is enabled but names no gate")
     if "G4c" in need:                   # skin that bends: agreed ranges first, then several joints at once
         need += [g for g in ("G1d", "G4d") if g not in skipped]
+    first = plan.get("motion_first")
+    if first not in (None, True, False):
+        problems.append(f"plan.yaml: motion_first must be true, false or null (got {first!r})")
+    if first is None and asks_motion_first(plan):
+        problems.append("plan.yaml: motion_first is not decided. Ask the user: make the movement first and the surface to fit it, or the surface first?")
+    if first is True:
+        if "animation" not in enabled_stages(plan):
+            problems.append("plan.yaml: motion_first is true but the animation stage is off")
+        need += ["G1d", "G1e"]
+        for g in [g for g in ("G1d", "G1e", "G5") if g in skipped]:
+            problems.append(f"{g} cannot be skipped when the motion comes first")
+            del skipped[g]
     for g in [g for g in skipped if g in ROUTES.get(route, [])]:
         problems.append(f"{g} cannot be skipped on route {route}")
         del skipped[g]
@@ -61,7 +85,9 @@ def required_reports(plan):
     """Side reports that have to exist. A clip that was never measured is not a clip that passed."""
     if "animation" not in enabled_stages(plan):
         return []
-    return ["motion-qa", "deform-check"] if "G4c" in required_gates(plan)[0] else []
+    if not skin_bends(plan):
+        return []
+    return ["motion-qa", "deform-check"] + (["flesh-fit"] if plan.get("motion_first") is True else [])
 
 
 def required_agents(plan):
@@ -79,6 +105,8 @@ def plan_fingerprint(plan):
     core = {"route": plan.get("route"), "scene": bool(plan.get("scene")), "strategy": plan.get("strategy"),
             "compare_pictures": bool(plan.get("compare_pictures")),
             "stages": [[s.get("id"), bool(s.get("enabled")), s.get("gate")] for s in plan.get("stages") or []]}
+    if plan.get("motion_first") is not None:                    # older projects keep their fingerprint
+        core["motion_first"] = plan["motion_first"]
     return hashlib.sha256(json.dumps(core, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
@@ -152,6 +180,41 @@ def brief_problems(b):
     if isinstance(size, list) and None in size:
         unknown.append("size_m")
     return err, unknown
+
+
+def motion_problems(m):
+    """(errors, notes) of working/motion.json. Notes are what the user should read before approving."""
+    if not isinstance(m, dict):
+        return ["motion.json must be an object"], []
+    err, notes = [], []
+    if str(m.get("notes", "")).startswith("EXAMPLE"):
+        err.append("this is still the example from the template: replace every value, then the notes")
+    clips = m.get("clips")
+    if not isinstance(clips, list) or not clips or not all(isinstance(c, dict) and str(c.get("name") or "").strip() for c in clips):
+        return err + ["clips must list every clip: name, loop, source"], notes
+    names = [c["name"] for c in clips]
+    if len(set(names)) != len(names):
+        err.append("a clip name is used twice")
+    for c in clips:
+        s = c.get("source") if isinstance(c.get("source"), dict) else {}
+        if s.get("type") not in MOTION_SOURCES:
+            err.append(f"{c['name']}: source.type must be one of {', '.join(MOTION_SOURCES)}")
+        elif s["type"] in ("video", "mocap"):
+            for k, why in (("where", "file or link"), ("rights", "who may use it, and for what")):
+                if not str(s.get(k) or "").strip():
+                    err.append(f"{c['name']}: source.{k} is missing ({why})")
+        else:
+            notes.append(f"{c['name']}: no recording behind it ({s['type']}), so it is judged by eye only")
+        if s.get("rights"):
+            notes.append(f"{c['name']}: rights of the source: {s['rights']}")
+        steps = c.get("steps")
+        if c.get("gait"):
+            if not isinstance(steps, list) or len(steps) < 2 or not all(isinstance(q, dict) and q.get("foot") and isinstance(q.get("lift"), (int, float))
+                                                                        and isinstance(q.get("land"), (int, float)) for q in steps):
+                err.append(f"{c['name']}: a gait needs steps: foot, lift and land of every foot as a part of the cycle (0 to 1), read from the source")
+            else:
+                notes.append(f"{c['name']}: feet lift in the order {' → '.join(q['foot'] for q in sorted(steps, key=lambda q: q['lift']))}")
+    return err, notes
 
 
 def request_sections(text):

@@ -1,0 +1,15 @@
+{
+  "notes": "EXAMPLE: replace every value, then these notes. Guide: .claude/skills/blender-director/references/motion-first.md. lift and land = part of the cycle (0 to 1) at which a foot leaves and touches the ground, read from the source.",
+  "clips": [
+    {"name": "walk", "loop": true, "gait": true,
+     "source": {"type": "video", "where": "input/motion/walk.mp4", "rights": "filmed by the user"},
+     "steps": [
+       {"foot": "front right", "lift": 0.02, "land": 0.34},
+       {"foot": "hind left", "lift": 0.29, "land": 0.62},
+       {"foot": "front left", "lift": 0.52, "land": 0.84},
+       {"foot": "hind right", "lift": 0.79, "land": 0.12}
+     ]},
+    {"name": "sit", "loop": false, "source": {"type": "mocap", "where": "link to the data set, file name", "rights": "MIT licence"}},
+    {"name": "happy", "loop": false, "source": {"type": "keys"}}
+  ]
+}

@@ -3,6 +3,8 @@
 
 project: null
 route: source             # what the result is judged against: source (existing model) | reference (pictures) | brief (words)
+motion_first: null        # built from pictures or words and it moves: ASK THE USER. true = movement first, then a surface made for it; false = surface first
+                          # guide: .claude/skills/blender-director/references/motion-first.md
 scene: false              # true = several objects composed together: scene contacts and qa-visual are needed
 strategy: null            # archetype from reports/structure.json: rigid_whole | rigid_parts | chain_flex | skinned | morph (+ /subtype)
 structure: reports/structure.json

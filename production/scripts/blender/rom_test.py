@@ -196,16 +196,16 @@ def run(args: dict) -> dict:
     scene.frame_start, scene.frame_end = 1, frame
 
     # measure
-    after, h = None, args.get("hook")
-    if h:
-        spec = importlib.util.spec_from_file_location("u3d_pose_hook", h["script"].replace("${project}", args.get("project_dir") or ""))
+    after, hook = None, args.get("hook")
+    if hook:
+        spec = importlib.util.spec_from_file_location("u3d_pose_hook", hook["script"].replace("${project}", args.get("project_dir") or ""))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         after = mod.after_pose
 
     def settle():
         if after:
-            after(rig, args.get("project_dir"), **(h.get("args") or {}))
+            after(rig, args.get("project_dir"), **(hook.get("args") or {}))
             bpy.context.view_layer.update()
 
     scene.frame_set(1)
